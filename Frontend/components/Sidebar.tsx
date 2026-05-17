@@ -7,9 +7,9 @@ import { useState } from 'react'
 type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand'
 
 const navItems: { href: string; label: string; icon: IconName }[] = [
-  { href: '/upload', label: '上传素材', icon: 'plus' },
-  { href: '/', label: '全部素材', icon: 'grid' },
-  { href: '/archive', label: '档案库', icon: 'briefcase' },
+  { href: '/upload', label: 'Upload', icon: 'plus' },
+  { href: '/', label: 'Mindspace', icon: 'grid' },
+  { href: '/archive', label: 'Threads', icon: 'briefcase' },
 ]
 
 function Icon({ name }: { name: IconName }) {
@@ -82,12 +82,12 @@ export default function Sidebar() {
         type="button"
         className="sidebar-item"
         onClick={() => setCollapsed((c) => !c)}
-        aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
+        aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
       >
         <span className="sidebar-item-icon">
           <Icon name={collapsed ? 'expand' : 'collapse'} />
         </span>
-        <span className="sidebar-item-label">{collapsed ? '展开' : '收起'}</span>
+        <span className="sidebar-item-label">{collapsed ? 'Show' : 'Hide'}</span>
       </button>
     </aside>
   )

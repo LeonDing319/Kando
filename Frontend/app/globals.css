@@ -23,7 +23,7 @@ body {
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  font-family: var(--font-blue-sky), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #fff;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -48,17 +48,16 @@ a {
   left: 24px;
   top: 50%;
   transform: translateY(-50%);
-  width: 184px;
+  width: 156px;
   padding: 8px 0;
-  border-radius: 22px;
+  border-radius: 27px;
   background: var(--glass-bg);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid var(--glass-border);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-    0 8px 32px rgba(0, 0, 0, 0.45);
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
   z-index: 10;
   transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
@@ -66,7 +65,7 @@ a {
 }
 
 .sidebar.collapsed {
-  width: 64px;
+  width: 54px;
 }
 
 .sidebar-item {
@@ -85,12 +84,6 @@ a {
   font-size: 14px;
   letter-spacing: 0.02em;
   font-family: inherit;
-}
-
-.sidebar.collapsed .sidebar-item {
-  justify-content: center;
-  padding: 13px 0;
-  gap: 0;
 }
 
 .sidebar-item:hover {
@@ -128,6 +121,3 @@ a {
   flex-shrink: 0;
 }
 
-.sidebar.collapsed .sidebar-divider {
-  margin: 4px 12px;
-}
