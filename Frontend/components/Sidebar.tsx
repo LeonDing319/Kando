@@ -58,9 +58,14 @@ function Icon({ name }: { name: IconName }) {
 export default function Sidebar() {
   const pathname = usePathname()
   const [collapsed, setCollapsed] = useState(false)
+  const hidden = pathname === '/upload'
+
+  const classes = ['sidebar']
+  if (collapsed) classes.push('collapsed')
+  if (hidden) classes.push('hidden')
 
   return (
-    <aside className={collapsed ? 'sidebar collapsed' : 'sidebar'}>
+    <aside className={classes.join(' ')} aria-hidden={hidden}>
       {navItems.map((item) => {
         const active = pathname === item.href
         return (
