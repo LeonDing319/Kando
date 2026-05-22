@@ -1,0 +1,150 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import { useState } from 'react'
+
+export type Material = {
+  id: number | string
+  url: string
+  type: string | null
+  preview_url: string | null
+}
+
+export type Theme = {
+  id: number
+  name: string
+  member_count: number
+  created_at: number
+  materials: Material[]
+}
+
+function formatDate(ts: number): string {
+  const d = new Date(ts * 1000)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y} / ${m} / ${day}`
+}
+
+function CardImage({ materials }: { materials: Material[] }) {
+  const previews = materials
+    .map((m) => m.preview_url)
+    .filter((u): u is string => !!u)
+
+  if (previews.length === 0) {
+    return <div className="themes_card_image themes_card_image_empty" />
+  }
+  if (previews.length === 1) {
+    return (
+      <div className="themes_card_image themes_card_image_one">
+        <img src={previews[0]} alt="" />
+      </div>
+    )
+  }
+  if (previews.length === 2) {
+    return (
+      <div className="themes_card_image themes_card_image_two">
+        {previews.map((url, i) => (
+          <img key={i} src={url} alt="" />
+        ))}
+      </div>
+    )
+  }
+  if (previews.length === 3) {
+    return (
+      <div className="themes_card_image themes_card_image_three">
+        <img src={previews[0]} alt="" />
+        <div className="themes_card_image_three_right">
+          <img src={previews[1]} alt="" />
+          <img src={previews[2]} alt="" />
+        </div>
+      </div>
+    )
+  }
+  if (previews.length === 4) {
+    return (
+      <div className="themes_card_image themes_card_image_four">
+        {previews.map((url, i) => (
+          <img key={i} src={url} alt="" />
+        ))}
+      </div>
+    )
+  }
+
+  const show = previews.slice(0, 9)
+  const overflow = previews.length - 9
+  return (
+    <div className="themes_card_image themes_card_image_nine">
+      {show.map((url, i) => {
+        const isLast = i === 8 && overflow > 0
+        return (
+          <div key={i} className="themes_card_image_tile">
+            <img src={url} alt="" />
+            {isLast && (
+              <span className="themes_card_image_more">+{overflow}</span>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export default function ThemesClient({
+  initialData,
+}: {
+  initialData: Theme[] | null
+}) {
+  const router = useRouter()
+  const [closing, setClosing] = useState(false)
+
+  const handleClose = () => {
+    setClosing(true)
+    setTimeout(() => router.push('/'), 100)
+  }
+
+  const total = initialData?.length ?? null
+
+  return (
+    <main className={closing ? 'themes_root closing' : 'themes_root'}>
+      <button
+        type="button"
+        className="themes_close"
+        onClick={handleClose}
+        aria-label="Close"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <line x1="3" y1="3" x2="11" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="11" y1="3" x2="3" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      </button>
+
+      <header className="themes_header">
+        <div className="themes_title">THEMES</div>
+        {total !== null && <div className="themes_count">{total} 主题</div>}
+      </header>
+
+      {initialData === null && (
+        <div className="themes_status">加载失败，请确认后端在 :8000 上跑着</div>
+      )}
+
+      {initialData !== null && initialData.length === 0 && (
+        <div className="themes_status">还没有任何主题，先去 Upload 试试</div>
+      )}
+
+      {initialData !== null && initialData.length > 0 && (
+        <div className="themes_grid">
+          {initialData.map((theme) => (
+            <article key={theme.id} className="themes_card">
+              <CardImage materials={theme.materials} />
+              <div className="themes_card_meta">
+                <div className="themes_card_date">{formatDate(theme.created_at)}</div>
+                <div className="themes_card_title">{theme.name}</div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </main>
+  )
+}

@@ -1,5 +1,7 @@
 import base64
 import os
+import time
+import threading
 from dotenv import load_dotenv
 from vikingdb import IAM
 from vikingdb.vector import (
@@ -9,6 +11,7 @@ from vikingdb.vector import (
     EmbeddingData,
     FullModalData,
     UpsertDataRequest,
+    SearchByRandomRequest,
 )
 
 load_dotenv()
@@ -32,6 +35,10 @@ _client = _make_client()
 _embedding_client = _client.embedding()
 _collection_client = _client.collection(
     collection_name=os.environ["VIKINGDB_COLLECTION"]
+)
+_index_client = _client.index(
+    collection_name=os.environ["VIKINGDB_COLLECTION"],
+    index_name=os.environ["VIKINGDB_INDEX"],
 )
 
 DOUBAO_MODEL_NAME = "doubao-embedding-vision"
@@ -65,6 +72,51 @@ def embed_image(image_path: str) -> list[float]:
     )
     response = _embedding_client.embedding(request)
     return list(response.result.data[0].dense)
+
+
+_materials_cache: tuple[float, list[dict]] | None = None
+_materials_cache_lock = threading.Lock()
+MATERIALS_CACHE_TTL = 60.0
+
+
+def _fetch_all_materials(limit: int) -> list[dict]:
+    response = _index_client.search_by_random(SearchByRandomRequest(limit=limit))
+    if not response.result or not response.result.data:
+        return []
+    out: list[dict] = []
+    for item in response.result.data:
+        fields = item.fields or {}
+        out.append(
+            {
+                "id": item.id,
+                "url": fields.get("url"),
+                "type": fields.get("type"),
+                "theme_id": str(fields.get("theme_id", "")),
+                "text": fields.get("text"),
+                "image": fields.get("image"),
+            }
+        )
+    return out
+
+
+def list_all_materials(limit: int = 500) -> list[dict]:
+    global _materials_cache
+    now = time.time()
+    cached = _materials_cache
+    if cached and now - cached[0] < MATERIALS_CACHE_TTL:
+        return cached[1]
+    with _materials_cache_lock:
+        cached = _materials_cache
+        if cached and now - cached[0] < MATERIALS_CACHE_TTL:
+            return cached[1]
+        data = _fetch_all_materials(limit)
+        _materials_cache = (time.time(), data)
+        return data
+
+
+def invalidate_materials_cache() -> None:
+    global _materials_cache
+    _materials_cache = None
 
 
 def upsert_material(

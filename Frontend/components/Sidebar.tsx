@@ -9,7 +9,7 @@ type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand'
 const navItems: { href: string; label: string; icon: IconName }[] = [
   { href: '/upload', label: 'Upload', icon: 'plus' },
   { href: '/', label: 'Mindspace', icon: 'grid' },
-  { href: '/archive', label: 'Themes', icon: 'briefcase' },
+  { href: '/themes', label: 'Themes', icon: 'briefcase' },
 ]
 
 function Icon({ name }: { name: IconName }) {
@@ -58,7 +58,7 @@ function Icon({ name }: { name: IconName }) {
 export default function Sidebar() {
   const pathname = usePathname()
   const [collapsed, setCollapsed] = useState(false)
-  const hidden = pathname === '/upload'
+  const hidden = pathname === '/upload' || pathname === '/themes'
 
   const classes = ['sidebar']
   if (collapsed) classes.push('collapsed')

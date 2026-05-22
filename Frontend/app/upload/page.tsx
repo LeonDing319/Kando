@@ -1,20 +1,45 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+
+type ThemeOption = {
+  id: number
+  name: string
+}
+
+const BACKEND_URL = 'http://127.0.0.1:8000'
 
 export default function UploadPage() {
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  const [file, setFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [closing, setClosing] = useState(false)
   const [location, setLocation] = useState('')
   const [locationActive, setLocationActive] = useState(false)
   const locationInputRef = useRef<HTMLInputElement>(null)
+  const [themeChoice, setThemeChoice] = useState('auto')
+  const [themeOptions, setThemeOptions] = useState<ThemeOption[]>([])
+  const [submitting, setSubmitting] = useState(false)
+  const [success, setSuccess] = useState(false)
 
   const today = new Date().toLocaleDateString('en-CA')
+
+  useEffect(() => {
+    let cancelled = false
+    fetch(`${BACKEND_URL}/themes`)
+      .then((res) => res.ok ? res.json() : [])
+      .then((data: ThemeOption[]) => {
+        if (!cancelled) setThemeOptions(data)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const activateLocation = () => {
     setLocationActive(true)
@@ -26,20 +51,41 @@ export default function UploadPage() {
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      setImagePreview(URL.createObjectURL(file))
+    const f = e.target.files?.[0]
+    if (f) {
+      setFile(f)
+      setImagePreview(URL.createObjectURL(f))
     }
-  }
-
-  const handleSave = () => {
-    console.log('save', { title, body })
   }
 
   const handleClose = () => {
     setClosing(true)
     setTimeout(() => router.back(), 100)
   }
+
+  const handleSave = async () => {
+    if (!file || submitting || success) return
+    setSubmitting(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      fd.append('title', title)
+      fd.append('body', body)
+      fd.append('theme_choice', themeChoice)
+      const res = await fetch(`${BACKEND_URL}/upload-image`, {
+        method: 'POST',
+        body: fd,
+      })
+      if (!res.ok) throw new Error(`http ${res.status}`)
+      setSuccess(true)
+      setTimeout(() => handleClose(), 900)
+    } catch (err) {
+      console.error('upload failed', err)
+      setSubmitting(false)
+    }
+  }
+
+  const canSubmit = !!file && !submitting && !success
 
   return (
     <div className="upload_overlay">
@@ -134,14 +180,51 @@ export default function UploadPage() {
                   <span>{location || 'Add Location'}</span>
                 )}
               </div>
+              <label className="upload_meta_item upload_theme_wrap">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 7h18M3 12h18M3 17h18" />
+                </svg>
+                <span className="upload_theme_label">
+                  {themeChoice === 'auto'
+                    ? 'Auto'
+                    : themeOptions.find((t) => String(t.id) === themeChoice)?.name ?? 'Auto'}
+                </span>
+                <svg className="upload_theme_arrow" width="8" height="8" viewBox="0 0 8 8" fill="none">
+                  <path d="M1 2.5 L4 5.5 L7 2.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <select
+                  className="upload_theme_select"
+                  value={themeChoice}
+                  onChange={(e) => setThemeChoice(e.target.value)}
+                >
+                  <option value="auto">Auto</option>
+                  {themeOptions.map((t) => (
+                    <option key={t.id} value={String(t.id)}>{t.name}</option>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
         </div>
 
         <div className="upload_footer">
-          <button type="button" className="upload_save" onClick={handleSave}>
-            Add to Space
-            <span className="upload_save_arrow">→</span>
+          <button
+            type="button"
+            className={success ? 'upload_save upload_save_success' : 'upload_save'}
+            onClick={handleSave}
+          >
+            {success ? (
+              <>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </>
+            ) : (
+              <>
+                {submitting ? 'Adding...' : 'Add to Space'}
+                {!submitting && <span className="upload_save_arrow">→</span>}
+              </>
+            )}
           </button>
         </div>
       </div>
