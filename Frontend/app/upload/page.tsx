@@ -87,9 +87,27 @@ export default function UploadPage() {
 
   const canSubmit = !!file && !submitting && !success
 
+  const glassStyle = {
+    backdropFilter: 'blur(15px) saturate(100%)',
+    WebkitBackdropFilter: 'blur(15px) saturate(100%)',
+  }
+
+  const stopBgEvents = (e: React.SyntheticEvent) => {
+    e.stopPropagation()
+    e.nativeEvent.stopImmediatePropagation()
+  }
+
   return (
     <div className="upload_overlay">
-      <div className={closing ? 'upload_card closing' : 'upload_card'}>
+      <div
+        className={closing ? 'upload_card closing' : 'upload_card'}
+        style={glassStyle}
+        onMouseMove={stopBgEvents}
+        onMouseDown={stopBgEvents}
+        onWheel={stopBgEvents}
+        onTouchStart={stopBgEvents}
+        onTouchMove={stopBgEvents}
+      >
         <button
           type="button"
           className="upload_close"

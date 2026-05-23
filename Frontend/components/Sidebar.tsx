@@ -64,8 +64,13 @@ export default function Sidebar() {
   if (collapsed) classes.push('collapsed')
   if (hidden) classes.push('hidden')
 
+  const glassStyle = {
+    backdropFilter: 'blur(22px) saturate(100%)',
+    WebkitBackdropFilter: 'blur(22px) saturate(100%)',
+  } as const
+
   return (
-    <aside className={classes.join(' ')} aria-hidden={hidden}>
+    <aside className={classes.join(' ')} aria-hidden={hidden} style={glassStyle}>
       {navItems.map((item) => {
         const active = pathname === item.href
         return (
