@@ -6,6 +6,8 @@ import localFont from 'next/font/local'
 import './globals.css'
 import Sidebar from '@/components/Sidebar'
 import MindspaceLayer from '@/components/MindspaceLayer'
+import BackgroundGui from '@/components/BackgroundGui'
+import HandTracker from '@/components/mediapipe/HandTracker'
 
 const blueSky = localFont({
   src: [
@@ -67,6 +69,8 @@ export default function RootLayout({
         <iframe className="background-iframe" src="/背景.html" title="background" />
         <Sidebar />
         <MindspaceLayer media={media} />
+        <BackgroundGui />
+        <HandTracker />
         {children}
       </body>
     </html>

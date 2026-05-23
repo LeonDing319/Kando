@@ -12,6 +12,8 @@ import {
   CHUNK_SIZE,
   DEPTH_FADE_END,
   DEPTH_FADE_START,
+  HAND_SCALE,
+  IDLE_ZOOM_SPEED,
   INITIAL_CAMERA_Z,
   INVIS_THRESHOLD,
   KEYBOARD_SPEED,
@@ -296,6 +298,26 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
 
   const state = React.useRef<ControllerState>(createInitialState(INITIAL_CAMERA_Z));
   const cameraGridRef = React.useRef<CameraGridState>({ cx: 0, cy: 0, cz: 0, camZ: camera.position.z });
+  const idleZoomPausedRef = React.useRef(false);
+  const handCmdRef = React.useRef({ panX: 0, panY: 0, zoom: 0 });
+
+  React.useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ paused: boolean }>).detail;
+      idleZoomPausedRef.current = !!detail?.paused;
+    };
+    window.addEventListener("kando-idle-zoom", handler);
+    return () => window.removeEventListener("kando-idle-zoom", handler);
+  }, []);
+
+  React.useEffect(() => {
+    const handler = (e: Event) => {
+      const d = (e as CustomEvent<{ panX: number; panY: number; zoom: number }>).detail;
+      if (d) handCmdRef.current = d;
+    };
+    window.addEventListener("kando-hand-command", handler);
+    return () => window.removeEventListener("kando-hand-command", handler);
+  }, []);
 
   const [chunks, setChunks] = React.useState<ChunkData[]>([]);
 
@@ -423,6 +445,14 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
     if (down) s.targetVel.y -= KEYBOARD_SPEED;
     if (up) s.targetVel.y += KEYBOARD_SPEED;
 
+    const hand = handCmdRef.current;
+    const handActive = hand.panX !== 0 || hand.panY !== 0 || hand.zoom !== 0;
+    if (handActive) {
+      s.targetVel.x = hand.panX * HAND_SCALE;
+      s.targetVel.y = hand.panY * HAND_SCALE;
+      s.targetVel.z = hand.zoom * HAND_SCALE * (-1);
+    }
+
     const isZooming = Math.abs(s.velocity.z) > 0.05;
     const zoomFactor = clamp(s.basePos.z / 50, 0.3, 2.0);
     const driftAmount = 8.0 * zoomFactor;
@@ -451,7 +481,8 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
 
     s.basePos.x += s.velocity.x;
     s.basePos.y += s.velocity.y;
-    s.basePos.z += s.velocity.z;
+    const idleZoom = idleZoomPausedRef.current ? 0 : IDLE_ZOOM_SPEED;
+    s.basePos.z += s.velocity.z + idleZoom * (-1);
 
     camera.position.set(s.basePos.x + s.drift.x, s.basePos.y + s.drift.y, s.basePos.z);
 

@@ -31,7 +31,6 @@
 <body>
 <script type="module">
     import * as THREE from 'three';
-    import { GUI } from 'lil-gui';
 
     // 1. Setup basic Three.js scene
     const scene = new THREE.Scene();
@@ -241,23 +240,8 @@
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
     scene.add(plane);
 
-    // 4. GUI Setup (lil-gui)
-    const gui = new GUI();
-    gui.close(); // Closed by default
-
     const params = {
         dpr: 0.5,
-        speed: 2.0,
-        fractalStep: 0.020531,
-        fractalAmp: 0.06688,
-        terrainScale: 0.64,
-        terrainBaseHeight: 0.8,
-        terrainAmp: 0.9,
-        groundOffset: 2.3,
-        color1: '#0a9fbd',
-        color2: '#00d2ff',
-        color3: '#001adb',
-        color4: '#ff0055'
     };
 
     // Helper function to update DPR and sync iResolution
@@ -268,15 +252,18 @@
         onWindowResize();
     }
 
-    const flightFolder = gui.addFolder('Flight Settings');
-    flightFolder.add(params, 'speed', 0.0, 10.0, 0.1).name('Flight Speed').onChange(v => uniforms.uSpeed.value = v);
-
-    const fractalFolder = gui.addFolder('Fractal Light');
-    fractalFolder.add(params, 'fractalAmp', 0.01, 0.2).name('Step Amplitude').onChange(v => uniforms.uFractalAmp.value = v);
-
-    const terrainFolder = gui.addFolder('Terrain Settings');
-    terrainFolder.add(params, 'terrainBaseHeight', 0.0, 3.0, 0.1).name('Base Height').onChange(v => uniforms.uTerrainBaseHeight.value = v);
-    terrainFolder.add(params, 'groundOffset', 0.0, 5.0, 0.1).name('Ground Offset').onChange(v => uniforms.uGroundOffset.value = v);
+    // 接收主 app GUI 发来的参数更新
+    const uniformMap = {
+        speed: 'uSpeed',
+        fractalAmp: 'uFractalAmp',
+        terrainBaseHeight: 'uTerrainBaseHeight',
+        groundOffset: 'uGroundOffset',
+    };
+    window.addEventListener('message', (e) => {
+        if (!e.data || e.data.source !== 'kando-bg-gui') return;
+        const u = uniformMap[e.data.key];
+        if (u && uniforms[u]) uniforms[u].value = e.data.value;
+    });
 
     // 5. Resize Handler
     function onWindowResize() {

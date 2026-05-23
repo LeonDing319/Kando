@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 
-type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand'
+type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand' | 'pause' | 'play' | 'hand'
 
 const navItems: { href: string; label: string; icon: IconName }[] = [
   { href: '/upload', label: 'Upload', icon: 'plus' },
@@ -50,6 +50,28 @@ function Icon({ name }: { name: IconName }) {
           <polyline points="7,4 13,9 7,14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </svg>
       )
+    case 'pause':
+      return (
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4.5" y="3.5" width="3" height="11" rx="0.7" fill="currentColor" />
+          <rect x="10.5" y="3.5" width="3" height="11" rx="0.7" fill="currentColor" />
+        </svg>
+      )
+    case 'play':
+      return (
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M5 3.5 L14 9 L5 14.5 Z" fill="currentColor" />
+        </svg>
+      )
+    case 'hand':
+      return (
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" xmlns="http://www.w3.org/2000/svg">
+          <path d="M6 9V3.8a1 1 0 0 1 2 0V8" />
+          <path d="M8 8V3a1 1 0 0 1 2 0v5" />
+          <path d="M10 8V3.5a1 1 0 0 1 2 0V9" />
+          <path d="M12 9V5a1 1 0 0 1 2 0v7c0 2.2-1.8 4-4 4H8c-1.1 0-2.1-.6-2.7-1.5L3 11c-.4-.6-.2-1.4.4-1.7.5-.3 1.2-.2 1.5.3L6 11" />
+        </svg>
+      )
     default:
       return null
   }
@@ -63,6 +85,20 @@ export default function Sidebar() {
   const classes = ['sidebar']
   if (collapsed) classes.push('collapsed')
   if (hidden) classes.push('hidden')
+
+  const [zoomPaused, setZoomPaused] = useState(false)
+  const toggleZoom = () => {
+    const next = !zoomPaused
+    setZoomPaused(next)
+    window.dispatchEvent(new CustomEvent('kando-idle-zoom', { detail: { paused: next } }))
+  }
+
+  const [handEnabled, setHandEnabled] = useState(false)
+  const toggleHand = () => {
+    const next = !handEnabled
+    setHandEnabled(next)
+    window.dispatchEvent(new CustomEvent('kando-hand-toggle', { detail: { enabled: next } }))
+  }
 
   const glassStyle = {
     backdropFilter: 'blur(22px) saturate(100%)',
@@ -88,6 +124,28 @@ export default function Sidebar() {
         )
       })}
       <div className="sidebar-divider" />
+      <button
+        type="button"
+        className="sidebar-item"
+        onClick={toggleZoom}
+        aria-label={zoomPaused ? 'Resume zoom' : 'Pause zoom'}
+      >
+        <span className="sidebar-item-icon">
+          <Icon name={zoomPaused ? 'play' : 'pause'} />
+        </span>
+        <span className="sidebar-item-label">{zoomPaused ? 'Play' : 'Pause'}</span>
+      </button>
+      <button
+        type="button"
+        className="sidebar-item"
+        onClick={toggleHand}
+        aria-label={handEnabled ? 'Disable hand tracking' : 'Enable hand tracking'}
+      >
+        <span className="sidebar-item-icon">
+          <Icon name="hand" />
+        </span>
+        <span className="sidebar-item-label">{handEnabled ? 'Hand off' : 'Hand on'}</span>
+      </button>
       <button
         type="button"
         className="sidebar-item"

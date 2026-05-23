@@ -3,7 +3,8 @@ import { run } from "./shared";
 export const CHUNK_SIZE = 110;
 export const RENDER_DISTANCE = 2;
 export const CHUNK_FADE_MARGIN = 1;
-export const MAX_VELOCITY = 3.2;
+export const MAX_VELOCITY = 6;
+export const HAND_SCALE = 5;
 export const DEPTH_FADE_START = 200;
 export const DEPTH_FADE_END = 260;
 export const INVIS_THRESHOLD = 0.01;
@@ -11,6 +12,7 @@ export const KEYBOARD_SPEED = 0.18;
 export const VELOCITY_LERP = 0.16;
 export const VELOCITY_DECAY = 0.9;
 export const INITIAL_CAMERA_Z = 50;
+export const IDLE_ZOOM_SPEED = 0.25;
 
 export type ChunkOffset = {
   dx: number;
