@@ -92,8 +92,6 @@ const panelStyle: CSSProperties = {
   width: 240,
   borderRadius: 10,
   overflow: 'hidden',
-  background: 'rgba(20,20,30,0.75)',
-  border: '1px solid rgba(255,255,255,0.18)',
 }
 
 const canvasStyle: CSSProperties = {
@@ -105,9 +103,7 @@ const canvasStyle: CSSProperties = {
 
 export default function HandTracker() {
   const [enabled, setEnabled] = useState(false)
-  const [status, setStatus] = useState<'idle' | 'loading' | 'running' | 'error' | 'calibrating'>('idle')
-  const [debugCmd, setDebugCmd] = useState({ panX: 0, panY: 0, zoom: 0 })
-  const [debugSize, setDebugSize] = useState({ cur: 0, base: 0, calibProgress: 0 })
+  const statusRef = useRef<'idle' | 'loading' | 'running' | 'error' | 'calibrating'>('idle')
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -118,8 +114,6 @@ export default function HandTracker() {
     return () => window.removeEventListener('kando-hand-toggle', handler)
   }, [])
 
-  const [errMsg, setErrMsg] = useState('')
-  const [handCount, setHandCount] = useState(0)
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -134,7 +128,7 @@ export default function HandTracker() {
 
     async function setup() {
       try {
-        setStatus('loading')
+        statusRef.current = 'loading'
         const fileset = await FilesetResolver.forVisionTasks(WASM_URL)
         if (cancelled) return
         landmarker = await HandLandmarker.createFromOptions(fileset, {
@@ -151,13 +145,12 @@ export default function HandTracker() {
         video.srcObject = stream
         await video.play()
 
-        setStatus('running')
+        statusRef.current = 'running'
 
         const loop = () => {
           if (cancelled || !landmarker || !video) return
           const ts = performance.now()
           const result = landmarker.detectForVideo(video, ts)
-          setHandCount(result.landmarks.length)
           drawResult(result, canvasRef.current, video)
           window.dispatchEvent(new CustomEvent<HandLandmarkerResult>('kando-hand', { detail: result }))
 
@@ -185,12 +178,10 @@ export default function HandTracker() {
                   stabilizeBuffer = []
                 }
               }
-              setStatus('calibrating')
-              setDebugSize({ cur: handSize, base: 0, calibProgress: stabilizeBuffer.length })
+              statusRef.current = 'calibrating'
               dispatchCmd(0, 0, 0)
-              setDebugCmd({ panX: 0, panY: 0, zoom: 0 })
             } else {
-              if (status !== 'running') setStatus('running')
+              statusRef.current = 'running'
               const screenX = 1 + midBase.x * (-1)
               const offsetX = screenX + 0.5 * (-1)
               const offsetY = 0.5 + midBase.y * (-1)
@@ -211,23 +202,19 @@ export default function HandTracker() {
               const zoomAbs = zoomLinear * zoomSign
               const zoom = zoomSign * zoomAbs * zoomAbs * zoomAbs
               dispatchCmd(panX, panY, zoom)
-              setDebugCmd({ panX, panY, zoom })
-              setDebugSize({ cur: handSize, base: baseHandSize, calibProgress: STABILIZE_FRAMES })
             }
           } else {
             baseHandSize = null
             stabilizeBuffer = []
             dispatchCmd(0, 0, 0)
-            setDebugCmd({ panX: 0, panY: 0, zoom: 0 })
-            setDebugSize({ cur: 0, base: 0, calibProgress: 0 })
           }
 
           raf = requestAnimationFrame(loop)
         }
         loop()
       } catch (err) {
-        setStatus('error')
-        setErrMsg(err instanceof Error ? err.message : String(err))
+        statusRef.current = 'error'
+        console.error('Hand tracker failed', err)
       }
     }
     setup()
@@ -248,20 +235,6 @@ export default function HandTracker() {
       <div style={panelStyle}>
         <video ref={videoRef} playsInline muted style={{ display: 'none' }} />
         <canvas ref={canvasRef} style={canvasStyle} />
-        <div style={{ padding: '6px 10px', color: '#fff', fontFamily: 'monospace', fontSize: 11, display: 'flex', justifyContent: 'space-between' }}>
-          <span>{status}</span>
-          <span>hands: {handCount}</span>
-        </div>
-        <div style={{ padding: '0 10px 6px', color: '#9cf', fontFamily: 'monospace', fontSize: 10 }}>
-          x: {debugCmd.panX.toFixed(2)}　y: {debugCmd.panY.toFixed(2)}　z: {debugCmd.zoom.toFixed(2)}
-        </div>
-        <div style={{ padding: '0 10px 8px', color: '#fc9', fontFamily: 'monospace', fontSize: 10 }}>
-          {status === 'calibrating' && `校准 ${debugSize.calibProgress}/${STABILIZE_FRAMES}　保持手不动`}
-          {status === 'running' && `cur: ${debugSize.cur.toFixed(3)}　base: ${debugSize.base.toFixed(3)}`}
-        </div>
-        {status === 'error' && (
-          <div style={{ padding: '6px 10px', color: '#ff6666', fontSize: 11 }}>{errMsg}</div>
-        )}
       </div>
     </div>
   )
