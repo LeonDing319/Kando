@@ -617,7 +617,8 @@ a {
 }
 
 .themes_card_image {
-  flex: 0 0 70%;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
   background: rgba(255, 255, 255, 0.04);
   overflow: hidden;
@@ -690,7 +691,7 @@ a {
 }
 
 .themes_card_meta {
-  flex: 0 0 30%;
+  flex: 0 0 auto;
   padding: 14px 18px 16px;
   display: flex;
   flex-direction: column;
