@@ -4,7 +4,7 @@ from typing import Callable, Optional
 import db
 
 
-THRESHOLD_ATTACH = 0.6
+THRESHOLD_ATTACH = 0.3
 
 
 def cosine_similarity(a: list[float], b: list[float]) -> float:
