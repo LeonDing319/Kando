@@ -1,7 +1,10 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+
+const MEDIA_CHANGED_EVENT = 'kando:media-changed'
 
 type ThemeOption = {
   id: number
@@ -78,7 +81,7 @@ export default function UploadPage() {
       })
       if (!res.ok) throw new Error(`http ${res.status}`)
       setSuccess(true)
-      setTimeout(() => handleClose(), 900)
+      window.dispatchEvent(new CustomEvent(MEDIA_CHANGED_EVENT))
     } catch (err) {
       console.error('upload failed', err)
       setSubmitting(false)
@@ -225,25 +228,35 @@ export default function UploadPage() {
           </div>
         </div>
 
-        <div className="upload_footer">
-          <button
-            type="button"
-            className={success ? 'upload_save upload_save_success' : 'upload_save'}
-            onClick={handleSave}
-          >
-            {success ? (
-              <>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <div
+          className="upload_footer"
+          style={success ? { justifyContent: 'space-between', alignItems: 'center', gap: 16 } : undefined}
+        >
+          {success ? (
+            <>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#7ee896', fontSize: 13, fontWeight: 500, textShadow: '0 0 8px rgba(126, 232, 150, 0.4)' }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
-              </>
-            ) : (
-              <>
-                {submitting ? 'Adding...' : 'Add to Space'}
-                {!submitting && <span className="upload_save_arrow">→</span>}
-              </>
-            )}
-          </button>
+                <span>Added to Mindspace and Themes</span>
+              </div>
+              <div style={{ display: 'inline-flex', gap: 18, fontSize: 13 }}>
+                <Link href="/" style={{ color: 'var(--glass-text-bright)', textDecoration: 'none' }}>Mindspace →</Link>
+                <Link href="/themes" style={{ color: 'var(--glass-text-bright)', textDecoration: 'none' }}>Themes →</Link>
+              </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="upload_save"
+              onClick={handleSave}
+              disabled={!canSubmit}
+              style={!canSubmit ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+            >
+              {submitting ? 'Adding...' : 'Add to Space'}
+              {!submitting && <span className="upload_save_arrow">→</span>}
+            </button>
+          )}
         </div>
       </div>
     </div>
