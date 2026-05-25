@@ -121,15 +121,15 @@ export default function ThemesClient({
 
       <header className="themes_header">
         <div className="themes_title">THEMES</div>
-        {total !== null && <div className="themes_count">{total} 主题</div>}
+        {total !== null && <div className="themes_count">{total} themes</div>}
       </header>
 
       {initialData === null && (
-        <div className="themes_status">加载失败，请确认后端在 :8000 上跑着</div>
+        <div className="themes_status">Failed to load. Make sure backend is running on :8000.</div>
       )}
 
       {initialData !== null && initialData.length === 0 && (
-        <div className="themes_status">还没有任何主题，先去 Upload 试试</div>
+        <div className="themes_status">No themes yet. Try uploading something.</div>
       )}
 
       {initialData !== null && initialData.length > 0 && (
