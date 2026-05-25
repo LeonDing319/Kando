@@ -60,3 +60,11 @@ def update_theme_center(theme_id: int, new_center: list[float], new_count: int) 
             "UPDATE themes SET center_vector = ?, member_count = ? WHERE id = ?",
             (json.dumps(new_center), new_count, theme_id),
         )
+
+
+def update_theme_name(theme_id: int, name: str) -> None:
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE themes SET name = ? WHERE id = ?",
+            (name, theme_id),
+        )

@@ -5,17 +5,15 @@ from urllib.parse import quote
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 
-from db import init_db, list_themes, update_theme_center
+from db import init_db, list_themes, update_theme_center, update_theme_name
 from vector_store import (
-    embed_text,
     embed_image,
     upsert_material,
     list_all_materials,
     invalidate_materials_cache,
 )
-from classify import classify_material, incremental_center
+from classify import classify_material, incremental_center, _local_paths_for_theme
 from llm import name_theme
 
 
@@ -46,33 +44,9 @@ app.add_middleware(
 app.mount("/static/images", StaticFiles(directory=IMAGES_DIR), name="images")
 
 
-class UploadRequest(BaseModel):
-    text: str
-    url: str = ""
-    type: str = "text"
-
-
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
-
-@app.post("/upload")
-def upload(req: UploadRequest):
-    vector = embed_text(req.text)
-    result = classify_material(
-        material_vector=vector,
-        material_text=req.text,
-        name_generator=name_theme,
-    )
-    upsert_material(
-        url=req.url,
-        material_type=req.type,
-        theme_id=str(result["theme_id"]),
-        text_content=req.text,
-    )
-    invalidate_materials_cache()
-    return result
 
 
 def _to_preview(material: dict) -> dict:
@@ -110,7 +84,7 @@ async def upload_image(
     if theme_choice == "auto":
         result = classify_material(
             material_vector=vector,
-            material_text=name_hint,
+            image_path=target_path,
             name_generator=name_theme,
         )
     else:
@@ -128,10 +102,13 @@ async def upload_image(
         )
         new_count = target_theme["member_count"] + 1
         update_theme_center(theme_id, new_center, new_count)
+        all_paths = _local_paths_for_theme(theme_id) + [target_path]
+        new_name = name_theme(all_paths)
+        update_theme_name(theme_id, new_name)
         result = {
             "action": "attach",
             "theme_id": theme_id,
-            "theme_name": target_theme["name"],
+            "theme_name": new_name,
             "similarity": None,
         }
 

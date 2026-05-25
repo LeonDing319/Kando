@@ -1,10 +1,13 @@
 import math
+from pathlib import Path
 from typing import Callable, Optional
 
 import db
+from vector_store import list_all_materials
 
 
 THRESHOLD_ATTACH = 0.3
+IMAGES_DIR = Path("/Users/admin/Leon/AI/AI实践/VibeCoding/Kando/Image")
 
 
 def cosine_similarity(a: list[float], b: list[float]) -> float:
@@ -46,10 +49,25 @@ def incremental_center(
     ]
 
 
+def _local_paths_for_theme(theme_id: int) -> list[str]:
+    paths = []
+    for m in list_all_materials():
+        if str(m.get("theme_id")) != str(theme_id):
+            continue
+        url = m.get("url") or ""
+        if not url.startswith("local://"):
+            continue
+        filename = url[len("local://"):]
+        p = IMAGES_DIR / filename
+        if p.exists():
+            paths.append(str(p))
+    return paths
+
+
 def classify_material(
     material_vector: list[float],
-    material_text: str,
-    name_generator: Callable[[str], str],
+    image_path: str,
+    name_generator: Callable[[list[str]], str],
 ) -> dict:
     themes = db.list_themes()
     best, sim = find_best_theme(material_vector, themes)
@@ -60,18 +78,21 @@ def classify_material(
         )
         new_count = best["member_count"] + 1
         db.update_theme_center(best["id"], new_center, new_count)
+        all_paths = _local_paths_for_theme(best["id"]) + [image_path]
+        new_name = name_generator(all_paths)
+        db.update_theme_name(best["id"], new_name)
         return {
             "action": "attach",
             "theme_id": best["id"],
-            "theme_name": best["name"],
+            "theme_name": new_name,
             "similarity": sim,
         }
 
-    name = name_generator(material_text)
-    theme_id = db.create_theme(name=name, center_vector=material_vector)
+    new_name = name_generator([image_path])
+    theme_id = db.create_theme(name=new_name, center_vector=material_vector)
     return {
         "action": "create",
         "theme_id": theme_id,
-        "theme_name": name,
+        "theme_name": new_name,
         "similarity": sim,
     }

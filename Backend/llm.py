@@ -1,35 +1,50 @@
+import base64
 import os
+from pathlib import Path
+
 import httpx
 from dotenv import load_dotenv
 
 load_dotenv()
 
-DEEPSEEK_API_KEY = os.environ["DEEPSEEK_API_KEY"]
-DEEPSEEK_ENDPOINT = "https://api.deepseek.com/v1/chat/completions"
-DEEPSEEK_MODEL = "deepseek-chat"
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+GEMINI_MODEL = "gemini-3.5-flash"
+GEMINI_ENDPOINT = (
+    f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+)
+
+MIME_BY_EXT = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
 
 
-def name_theme(material_text: str) -> str:
+def _inline_data(image_path: str) -> dict:
+    ext = Path(image_path).suffix.lower()
+    mime = MIME_BY_EXT.get(ext, "image/jpeg")
+    with open(image_path, "rb") as f:
+        b64 = base64.standard_b64encode(f.read()).decode()
+    return {"inline_data": {"mime_type": mime, "data": b64}}
+
+
+def name_theme(image_paths: list[str]) -> str:
     prompt = (
-        "You are a content tagger for Kando. "
-        "Given a piece of user material, output a concise theme name "
-        "of 2 to 4 English words that captures its core topic. "
-        "Reply with the theme name only, no punctuation, no quotes, no explanation.\n"
-        f"Material: {material_text}"
+        "Look at the following image(s). They belong to the same group. "
+        "Give a single category title for this group, 1 or 2 English words only. "
+        "Examples: car, animal, screenshot, architecture, food, people, nature, art. "
+        "Reply with the title only, no punctuation, no quotes, no explanation."
     )
-    payload = {
-        "model": DEEPSEEK_MODEL,
-        "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 40,
-        "temperature": 0.3,
-    }
-    headers = {
-        "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
-        "Content-Type": "application/json",
-    }
+    parts = [{"text": prompt}] + [_inline_data(p) for p in image_paths]
+    body = {"contents": [{"parts": parts}]}
     response = httpx.post(
-        DEEPSEEK_ENDPOINT, headers=headers, json=payload, timeout=30
+        GEMINI_ENDPOINT,
+        params={"key": GEMINI_API_KEY},
+        json=body,
+        timeout=60,
     )
     response.raise_for_status()
-    name = response.json()["choices"][0]["message"]["content"].strip()
-    return name[:50]
+    text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+    return text.strip().strip('"').strip("'")[:50]

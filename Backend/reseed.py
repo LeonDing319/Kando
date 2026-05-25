@@ -62,18 +62,18 @@ def reseed() -> None:
     for i, f in enumerate(files, 1):
         try:
             vector = embed_image(str(f))
-            name_hint = f.stem
             result = classify_material(
                 material_vector=vector,
-                material_text=name_hint,
+                image_path=str(f),
                 name_generator=name_theme,
             )
             upsert_material(
                 url=f"local://{f.name}",
                 material_type="image",
                 theme_id=str(result["theme_id"]),
-                text_content=name_hint,
+                text_content=f.stem,
             )
+            invalidate_materials_cache()
             sim = result.get("similarity")
             sim_str = f"{sim:.3f}" if isinstance(sim, float) else "new"
             print(
