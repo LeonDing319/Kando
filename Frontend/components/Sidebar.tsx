@@ -2,7 +2,11 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { isOnboardingActive } from './infinite-canvas/onboarding-flag'
+
+const PHASE_TWO_EVENT = 'kando:phase-two-start'
+const PHASE_TWO_MS = 2000
 
 type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand' | 'pause' | 'play' | 'hand' | 'eye' | 'eyeOff'
 
@@ -123,9 +127,19 @@ export default function Sidebar() {
     window.dispatchEvent(new CustomEvent('kando-hand-toggle', { detail: { enabled: next } }))
   }
 
+  const [phaseTwoStarted, setPhaseTwoStarted] = useState(() => !isOnboardingActive())
+  useEffect(() => {
+    if (phaseTwoStarted) return
+    const onPhaseTwo = () => setPhaseTwoStarted(true)
+    window.addEventListener(PHASE_TWO_EVENT, onPhaseTwo)
+    return () => window.removeEventListener(PHASE_TWO_EVENT, onPhaseTwo)
+  }, [phaseTwoStarted])
+
   const glassStyle = {
     backdropFilter: 'blur(22px) saturate(100%)',
     WebkitBackdropFilter: 'blur(22px) saturate(100%)',
+    opacity: phaseTwoStarted ? 1 : 0,
+    transition: phaseTwoStarted ? `opacity ${PHASE_TWO_MS}ms linear` : 'none',
   } as const
 
   return (

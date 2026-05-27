@@ -5,6 +5,7 @@ import Sidebar from '@/components/Sidebar'
 import MindspaceLayer from '@/components/MindspaceLayer'
 import BackgroundGui from '@/components/BackgroundGui'
 import HandTracker from '@/components/mediapipe/HandTracker'
+import OnboardingChoreographer from '@/components/OnboardingChoreographer'
 
 const blueSky = localFont({
   src: [
@@ -33,6 +34,7 @@ export default function RootLayout({
     <html lang="en" className={blueSky.variable}>
       <body>
         <iframe className="background-iframe" src="/背景.html" title="background" />
+        <OnboardingChoreographer />
         <Sidebar />
         <MindspaceLayer />
         <BackgroundGui />

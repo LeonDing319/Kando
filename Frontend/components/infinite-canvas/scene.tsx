@@ -26,6 +26,9 @@ import styles from "./style.module.css";
 import { getTexture } from "./texture-manager";
 import type { ChunkData, InfiniteCanvasProps, MediaItem, PlaneData } from "./types";
 import { generateChunkPlanesCached, getChunkUpdateThrottleMs, shouldThrottleUpdate } from "./utils";
+import { getPhaseTwoStart, isOnboardingActive } from "./onboarding-flag";
+
+const ONBOARDING_ENTRANCE_WINDOW_MS = 1000;
 
 const PLANE_GEOMETRY = new THREE.PlaneGeometry(1, 1);
 
@@ -86,6 +89,13 @@ function MediaPlane({
   const materialRef = React.useRef<THREE.MeshBasicMaterial>(null);
   const localState = React.useRef({ opacity: 0, frame: 0, ready: false });
 
+  const entranceOffsetRef = React.useRef<number | undefined>(undefined);
+  if (entranceOffsetRef.current === undefined) {
+    entranceOffsetRef.current = isOnboardingActive()
+      ? Math.random() * ONBOARDING_ENTRANCE_WINDOW_MS
+      : -1;
+  }
+
   const [texture, setTexture] = React.useState<THREE.Texture | null>(null);
   const [isReady, setIsReady] = React.useState(false);
 
@@ -96,6 +106,18 @@ function MediaPlane({
 
     if (!material || !mesh) {
       return;
+    }
+
+    const entranceOffset = entranceOffsetRef.current ?? -1;
+    if (entranceOffset >= 0) {
+      const phaseTwoStart = getPhaseTwoStart();
+      if (phaseTwoStart === 0 || performance.now() < phaseTwoStart + entranceOffset) {
+        state.opacity = 0;
+        material.opacity = 0;
+        material.depthWrite = false;
+        mesh.visible = false;
+        return;
+      }
     }
 
     state.frame = (state.frame + 1) & 1;
