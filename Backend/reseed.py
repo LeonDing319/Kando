@@ -71,7 +71,8 @@ def reseed() -> None:
                 url=f"local://{f.name}",
                 material_type="image",
                 theme_id=str(result["theme_id"]),
-                text_content=f.stem,
+                title=f.stem,
+                body="",
             )
             invalidate_materials_cache()
             sim = result.get("similarity")

@@ -60,6 +60,8 @@ def _to_preview(material: dict) -> dict:
         "url": url,
         "type": material.get("type"),
         "preview_url": preview_url,
+        "title": material.get("title", ""),
+        "body": material.get("body", ""),
     }
 
 
@@ -79,7 +81,6 @@ async def upload_image(
         f.write(contents)
 
     vector = embed_image(target_path)
-    name_hint = (title or body or original).strip()
 
     if theme_choice == "auto":
         result = classify_material(
@@ -116,10 +117,17 @@ async def upload_image(
         url=f"local://{safe_name}",
         material_type="image",
         theme_id=str(result["theme_id"]),
-        text_content=name_hint,
+        title=title or original,
+        body=body,
     )
     invalidate_materials_cache()
     return result
+
+
+@app.get("/materials")
+def materials():
+    rows = list_all_materials()
+    return [_to_preview(m) for m in rows]
 
 
 @app.get("/themes")

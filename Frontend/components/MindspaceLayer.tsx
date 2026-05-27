@@ -41,10 +41,19 @@ export default function MindspaceLayer() {
     }
   }, [])
 
-  if (!SHOW_PATHS.has(pathname)) return null
-  if (hidden) return null
+  const visible = SHOW_PATHS.has(pathname) && !hidden
+
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 4 }}>
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 4,
+        visibility: visible ? 'visible' : 'hidden',
+        pointerEvents: visible ? 'auto' : 'none',
+      }}
+      aria-hidden={!visible}
+    >
       <InfiniteCanvas media={media} />
     </div>
   )

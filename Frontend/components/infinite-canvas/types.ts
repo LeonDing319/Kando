@@ -4,6 +4,9 @@ export type MediaItem = {
   url: string;
   width: number;
   height: number;
+  id?: number | string;
+  title?: string;
+  body?: string;
 };
 
 export type InfiniteCanvasProps = {

@@ -5,6 +5,7 @@ import Sidebar from '@/components/Sidebar'
 import MindspaceLayer from '@/components/MindspaceLayer'
 import BackgroundGui from '@/components/BackgroundGui'
 import HandTracker from '@/components/mediapipe/HandTracker'
+import MaterialDetail from '@/components/MaterialDetail'
 import OnboardingChoreographer from '@/components/OnboardingChoreographer'
 
 const blueSky = localFont({
@@ -39,6 +40,7 @@ export default function RootLayout({
         <MindspaceLayer />
         <BackgroundGui />
         <HandTracker />
+        <MaterialDetail />
         {children}
       </body>
     </html>

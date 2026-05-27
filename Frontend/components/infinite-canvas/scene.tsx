@@ -1,7 +1,7 @@
 'use client'
 
 import { KeyboardControls, Stats, useKeyboardControls, useProgress } from "@react-three/drei";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import * as React from "react";
 import * as THREE from "three";
 import { useIsTouchDevice } from "./use-is-touch-device";
@@ -88,6 +88,21 @@ function MediaPlane({
   const meshRef = React.useRef<THREE.Mesh>(null);
   const materialRef = React.useRef<THREE.MeshBasicMaterial>(null);
   const localState = React.useRef({ opacity: 0, frame: 0, ready: false });
+  const { gl } = useThree();
+
+  const handleClick = React.useCallback((e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    window.dispatchEvent(new CustomEvent('kando:material-open', { detail: media }));
+  }, [media]);
+
+  const handlePointerOver = React.useCallback((e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    gl.domElement.style.cursor = 'pointer';
+  }, [gl]);
+
+  const handlePointerOut = React.useCallback(() => {
+    gl.domElement.style.cursor = 'grab';
+  }, [gl]);
 
   const entranceOffsetRef = React.useRef<number | undefined>(undefined);
   if (entranceOffsetRef.current === undefined) {
@@ -210,7 +225,16 @@ function MediaPlane({
   }
 
   return (
-    <mesh ref={meshRef} position={position} scale={displayScale} visible={false} geometry={PLANE_GEOMETRY}>
+    <mesh
+      ref={meshRef}
+      position={position}
+      scale={displayScale}
+      visible={false}
+      geometry={PLANE_GEOMETRY}
+      onClick={handleClick}
+      onPointerOver={handlePointerOver}
+      onPointerOut={handlePointerOut}
+    >
       <meshBasicMaterial ref={materialRef} transparent opacity={0} side={THREE.DoubleSide} />
     </mesh>
   );

@@ -1,4 +1,5 @@
 import base64
+import json
 import os
 import time
 import threading
@@ -79,6 +80,18 @@ _materials_cache_lock = threading.Lock()
 MATERIALS_CACHE_TTL = 60.0
 
 
+def _parse_text_field(raw: str | None) -> tuple[str, str]:
+    if not raw:
+        return "", ""
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            return data.get("title", "") or "", data.get("body", "") or ""
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return raw, ""
+
+
 def _fetch_all_materials(limit: int) -> list[dict]:
     response = _index_client.search_by_random(SearchByRandomRequest(limit=limit))
     if not response.result or not response.result.data:
@@ -86,13 +99,15 @@ def _fetch_all_materials(limit: int) -> list[dict]:
     out: list[dict] = []
     for item in response.result.data:
         fields = item.fields or {}
+        title, body = _parse_text_field(fields.get("text"))
         out.append(
             {
                 "id": item.id,
                 "url": fields.get("url"),
                 "type": fields.get("type"),
                 "theme_id": str(fields.get("theme_id", "")),
-                "text": fields.get("text"),
+                "title": title,
+                "body": body,
                 "image": fields.get("image"),
             }
         )
@@ -125,7 +140,8 @@ def upsert_material(
     material_type: str,
     theme_id: str,
     image_url: str | None = None,
-    text_content: str | None = None,
+    title: str = "",
+    body: str = "",
 ) -> str:
     record: dict = {
         "url": url,
@@ -134,7 +150,7 @@ def upsert_material(
     }
     if image_url:
         record["image"] = image_url
-    if text_content:
-        record["text"] = text_content
+    if title or body:
+        record["text"] = json.dumps({"title": title, "body": body}, ensure_ascii=False)
     response = _collection_client.upsert(UpsertDataRequest(data=[record]))
     return response.request_id

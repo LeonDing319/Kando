@@ -87,7 +87,18 @@ function Icon({ name }: { name: IconName }) {
 export default function Sidebar() {
   const pathname = usePathname()
   const [collapsed, setCollapsed] = useState(false)
-  const hidden = pathname === '/upload' || pathname === '/themes'
+  const [detailOpen, setDetailOpen] = useState(false)
+
+  useEffect(() => {
+    const onDetailToggle = (e: Event) => {
+      const detail = (e as CustomEvent<{ open: boolean }>).detail
+      setDetailOpen(!!detail?.open)
+    }
+    window.addEventListener('kando:detail-toggle', onDetailToggle)
+    return () => window.removeEventListener('kando:detail-toggle', onDetailToggle)
+  }, [])
+
+  const hidden = pathname === '/upload' || pathname === '/themes' || detailOpen
 
   const classes = ['sidebar']
   if (collapsed) classes.push('collapsed')
@@ -118,8 +129,12 @@ export default function Sidebar() {
   const glassStyle = {
     backdropFilter: 'blur(22px) saturate(100%)',
     WebkitBackdropFilter: 'blur(22px) saturate(100%)',
-    opacity: phaseTwoStarted ? 1 : 0,
-    transition: phaseTwoStarted ? `opacity ${PHASE_TWO_MS}ms linear` : 'none',
+    opacity: hidden ? 0 : (phaseTwoStarted ? 1 : 0),
+    transition: hidden
+      ? 'none'
+      : phaseTwoStarted
+        ? `opacity ${PHASE_TWO_MS}ms linear`
+        : 'none',
   } as const
 
   return (
