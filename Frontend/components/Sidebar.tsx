@@ -8,7 +8,7 @@ import { isOnboardingActive } from './infinite-canvas/onboarding-flag'
 const PHASE_TWO_EVENT = 'kando:phase-two-start'
 const PHASE_TWO_MS = 2000
 
-type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand' | 'pause' | 'play' | 'hand' | 'eye' | 'eyeOff'
+type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand' | 'hand' | 'eye' | 'eyeOff'
 
 const navItems: { href: string; label: string; icon: IconName }[] = [
   { href: '/upload', label: 'Upload', icon: 'plus' },
@@ -54,19 +54,6 @@ function Icon({ name }: { name: IconName }) {
           <polyline points="7,4 13,9 7,14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </svg>
       )
-    case 'pause':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect x="4.5" y="3.5" width="3" height="11" rx="0.7" fill="currentColor" />
-          <rect x="10.5" y="3.5" width="3" height="11" rx="0.7" fill="currentColor" />
-        </svg>
-      )
-    case 'play':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M5 3.5 L14 9 L5 14.5 Z" fill="currentColor" />
-        </svg>
-      )
     case 'hand':
       return (
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" xmlns="http://www.w3.org/2000/svg">
@@ -105,13 +92,6 @@ export default function Sidebar() {
   const classes = ['sidebar']
   if (collapsed) classes.push('collapsed')
   if (hidden) classes.push('hidden')
-
-  const [zoomPaused, setZoomPaused] = useState(false)
-  const toggleZoom = () => {
-    const next = !zoomPaused
-    setZoomPaused(next)
-    window.dispatchEvent(new CustomEvent('kando-idle-zoom', { detail: { paused: next } }))
-  }
 
   const [mindOff, setMindOff] = useState(false)
   const toggleMind = () => {
@@ -160,7 +140,6 @@ export default function Sidebar() {
           </Link>
         )
       })}
-      <div className="sidebar-divider" />
       <button
         type="button"
         className="sidebar-item"
@@ -175,17 +154,6 @@ export default function Sidebar() {
       <button
         type="button"
         className="sidebar-item"
-        onClick={toggleZoom}
-        aria-label={zoomPaused ? 'Resume zoom' : 'Pause zoom'}
-      >
-        <span className="sidebar-item-icon">
-          <Icon name={zoomPaused ? 'play' : 'pause'} />
-        </span>
-        <span className="sidebar-item-label">{zoomPaused ? 'Play' : 'Pause'}</span>
-      </button>
-      <button
-        type="button"
-        className="sidebar-item"
         onClick={toggleHand}
         aria-label={handEnabled ? 'Disable hand tracking' : 'Enable hand tracking'}
       >
@@ -194,6 +162,7 @@ export default function Sidebar() {
         </span>
         <span className="sidebar-item-label">{handEnabled ? 'Hand off' : 'Hand on'}</span>
       </button>
+      <div className="sidebar-divider" />
       <button
         type="button"
         className="sidebar-item"
