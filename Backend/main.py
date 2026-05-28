@@ -14,6 +14,7 @@ from vector_store import (
     invalidate_materials_cache,
 )
 from classify import classify_material, incremental_center, _local_paths_for_theme
+from graph import get_vectors, compute_links
 from llm import name_theme
 
 
@@ -128,6 +129,22 @@ async def upload_image(
 def materials():
     rows = list_all_materials()
     return [_to_preview(m) for m in rows]
+
+
+@app.get("/themes/{theme_id}/graph")
+def theme_graph(theme_id: int):
+    materials = [
+        m for m in list_all_materials()
+        if str(m.get("theme_id")) == str(theme_id)
+    ]
+    vectors = get_vectors(materials)
+    links = compute_links(vectors)
+    nodes = []
+    for m in materials:
+        n = _to_preview(m)
+        n["id"] = str(n["id"])
+        nodes.append(n)
+    return {"nodes": nodes, "links": links}
 
 
 @app.get("/themes")

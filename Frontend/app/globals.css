@@ -727,3 +727,202 @@ a {
   padding: 80px 0;
   letter-spacing: 0.05em;
 }
+
+@keyframes graphcard_overlay_in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes graphcard_card_in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.graphcard_overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: graphcard_overlay_in 0.24s ease forwards;
+}
+
+.graphcard_card {
+  position: relative;
+  width: 80vw;
+  height: 80vh;
+  border-radius: 24px;
+  background: rgba(28, 28, 32, 0.78);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 80px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: graphcard_card_in 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.graphcard_close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--glass-border);
+  color: var(--glass-text-bright);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 5;
+  transition: background 0.16s, border-color 0.16s;
+}
+
+.graphcard_close:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.graphcard_title {
+  position: absolute;
+  top: 22px;
+  left: 28px;
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  color: var(--glass-text-dim);
+  text-transform: lowercase;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.graphcard_body {
+  flex: 1 1 auto;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.graphcard_graph {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.graphcard_graph.resizing {
+  transition: none;
+}
+
+.graphcard_divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: ew-resize;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateX(50%);
+}
+
+.graphcard_divider_handle {
+  width: 2px;
+  height: 44px;
+  background: rgba(255, 255, 255, 0.32);
+  border-radius: 1px;
+  transition: background 0.16s, height 0.16s;
+}
+
+.graphcard_divider:hover .graphcard_divider_handle,
+.graphcard_divider.dragging .graphcard_divider_handle {
+  background: rgba(255, 255, 255, 0.7);
+  height: 64px;
+}
+
+.graphcard_svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.graphcard_loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--glass-text-dim);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+}
+
+.graphcard_detail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  background: rgba(0, 0, 0, 0.45);
+  border-left: 1px solid var(--glass-divider);
+  overflow: hidden;
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 2;
+}
+
+.graphcard_detail.resizing {
+  transition: none;
+}
+
+.graphcard_detail_inner {
+  width: 380px;
+  height: 100%;
+  padding: 56px 28px 28px 28px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.graphcard_detail_img {
+  width: 100%;
+  border-radius: 14px;
+  display: block;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.graphcard_detail_title {
+  font-size: 18px;
+  color: var(--glass-text-bright);
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.graphcard_detail_date {
+  font-size: 12px;
+  color: var(--glass-text-dim);
+  letter-spacing: 0.16em;
+}
+
+.graphcard_detail_body {
+  font-size: 14px;
+  color: var(--glass-text-bright);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

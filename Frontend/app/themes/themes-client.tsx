@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import ThemeGraphCard from '@/components/ThemeGraphCard'
 
 export type Material = {
   id: number | string
@@ -97,11 +98,14 @@ export default function ThemesClient({
 }) {
   const router = useRouter()
   const [closing, setClosing] = useState(false)
+  const [activeTheme, setActiveTheme] = useState<Theme | null>(null)
 
   const handleClose = () => {
     setClosing(true)
     setTimeout(() => router.push('/'), 100)
   }
+
+  const isGraphTheme = (t: Theme) => t.name === 'art' && t.member_count >= 10
 
   const total = initialData?.length ?? null
 
@@ -134,16 +138,33 @@ export default function ThemesClient({
 
       {initialData !== null && initialData.length > 0 && (
         <div className="themes_grid">
-          {initialData.map((theme) => (
-            <article key={theme.id} className="themes_card">
-              <CardImage materials={theme.materials} />
-              <div className="themes_card_meta">
-                <div className="themes_card_date">{formatDate(theme.created_at)}</div>
-                <div className="themes_card_title">{theme.name}</div>
-              </div>
-            </article>
-          ))}
+          {initialData.map((theme) => {
+            const clickable = isGraphTheme(theme)
+            return (
+              <article
+                key={theme.id}
+                className="themes_card"
+                onClick={clickable ? () => setActiveTheme(theme) : undefined}
+                style={clickable ? { cursor: 'pointer' } : undefined}
+              >
+                <CardImage materials={theme.materials} />
+                <div className="themes_card_meta">
+                  <div className="themes_card_date">{formatDate(theme.created_at)}</div>
+                  <div className="themes_card_title">{theme.name}</div>
+                </div>
+              </article>
+            )
+          })}
         </div>
+      )}
+
+      {activeTheme && (
+        <ThemeGraphCard
+          themeId={activeTheme.id}
+          themeName={activeTheme.name}
+          themeCreatedAt={activeTheme.created_at}
+          onClose={() => setActiveTheme(null)}
+        />
       )}
     </main>
   )
