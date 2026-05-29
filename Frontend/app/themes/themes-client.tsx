@@ -72,12 +72,24 @@ function CardImage({ materials }: { materials: Material[] }) {
     )
   }
 
-  const show = previews.slice(0, 9)
-  const overflow = previews.length - 9
+  const layout =
+    previews.length >= 9
+      ? { count: 9, cols: 3, rows: 3 }
+      : previews.length >= 6
+        ? { count: 6, cols: 3, rows: 2 }
+        : { count: 4, cols: 2, rows: 2 }
+  const show = previews.slice(0, layout.count)
+  const overflow = previews.length - layout.count
   return (
-    <div className="themes_card_image themes_card_image_nine">
+    <div
+      className="themes_card_image themes_card_image_grid"
+      style={{
+        gridTemplateColumns: `repeat(${layout.cols}, 1fr)`,
+        gridTemplateRows: `repeat(${layout.rows}, 1fr)`,
+      }}
+    >
       {show.map((url, i) => {
-        const isLast = i === 8 && overflow > 0
+        const isLast = i === layout.count - 1 && overflow > 0
         return (
           <div key={i} className="themes_card_image_tile">
             <img src={url} alt="" />

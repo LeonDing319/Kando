@@ -666,10 +666,8 @@ a {
   gap: 2px;
 }
 
-.themes_card_image_nine {
+.themes_card_image_grid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  grid-template-rows: 1fr 1fr 1fr;
   gap: 2px;
 }
 
