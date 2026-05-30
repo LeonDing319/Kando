@@ -12,6 +12,7 @@ from vikingdb.vector import (
     EmbeddingData,
     FullModalData,
     UpsertDataRequest,
+    UpdateDataRequest,
     SearchByRandomRequest,
 )
 
@@ -132,6 +133,15 @@ def list_all_materials(limit: int = 500) -> list[dict]:
 def invalidate_materials_cache() -> None:
     global _materials_cache
     _materials_cache = None
+
+
+def update_material_text(material_id: int, title: str, body: str) -> str:
+    text_value = json.dumps({"title": title, "body": body}, ensure_ascii=False)
+    response = _collection_client.update(
+        UpdateDataRequest(data=[{"__AUTO_ID__": material_id, "text": text_value}])
+    )
+    invalidate_materials_cache()
+    return response.request_id
 
 
 def upsert_material(

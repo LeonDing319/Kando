@@ -117,8 +117,6 @@ export default function ThemesClient({
     setTimeout(() => router.push('/'), 100)
   }
 
-  const isGraphTheme = (t: Theme) => t.name === 'art' && t.member_count >= 10
-
   const total = initialData?.length ?? null
 
   return (
@@ -151,13 +149,12 @@ export default function ThemesClient({
       {initialData !== null && initialData.length > 0 && (
         <div className="themes_grid">
           {initialData.map((theme) => {
-            const clickable = isGraphTheme(theme)
             return (
               <article
                 key={theme.id}
                 className="themes_card"
-                onClick={clickable ? () => setActiveTheme(theme) : undefined}
-                style={clickable ? { cursor: 'pointer' } : undefined}
+                onClick={() => setActiveTheme(theme)}
+                style={{ cursor: 'pointer' }}
               >
                 <CardImage materials={theme.materials} />
                 <div className="themes_card_meta">

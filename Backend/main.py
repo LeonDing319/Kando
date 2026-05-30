@@ -5,11 +5,13 @@ from urllib.parse import quote
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from db import init_db, list_themes, update_theme_center, update_theme_name
 from vector_store import (
     embed_image,
     upsert_material,
+    update_material_text,
     list_all_materials,
     invalidate_materials_cache,
 )
@@ -129,6 +131,17 @@ async def upload_image(
 def materials():
     rows = list_all_materials()
     return [_to_preview(m) for m in rows]
+
+
+class MaterialTextUpdate(BaseModel):
+    title: str = ""
+    body: str = ""
+
+
+@app.patch("/materials/{material_id}")
+def patch_material(material_id: int, payload: MaterialTextUpdate):
+    update_material_text(material_id, payload.title, payload.body)
+    return {"ok": True, "id": material_id}
 
 
 @app.get("/themes/{theme_id}/graph")

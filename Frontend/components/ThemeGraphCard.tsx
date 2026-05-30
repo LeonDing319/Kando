@@ -79,6 +79,10 @@ export default function ThemeGraphCard({
   const [links, setLinks] = useState<SimLink[]>([])
   const [panelWidth, setPanelWidth] = useState(PANEL_WIDTH_DEFAULT)
   const [resizing, setResizing] = useState(false)
+  const [draftTitle, setDraftTitle] = useState('')
+  const [draftBody, setDraftBody] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
 
   const svgRef = useRef<SVGSVGElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -88,6 +92,8 @@ export default function ThemeGraphCard({
   const downPosRef = useRef<{ x: number; y: number } | null>(null)
   const movedRef = useRef(false)
   const resizingRef = useRef(false)
+  const lastResetIdRef = useRef<string | null>(null)
+  const bodyTextareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -270,6 +276,56 @@ export default function ThemeGraphCard({
     return data.nodes.find((n) => String(n.id) === selectedId) ?? null
   }, [selectedId, data])
 
+  useEffect(() => {
+    if (selectedNode && lastResetIdRef.current !== String(selectedNode.id)) {
+      setDraftTitle(selectedNode.title || '')
+      setDraftBody(selectedNode.body || '')
+      setSaved(false)
+      lastResetIdRef.current = String(selectedNode.id)
+    } else if (!selectedNode) {
+      lastResetIdRef.current = null
+    }
+  }, [selectedNode])
+
+  useEffect(() => {
+    const ta = bodyTextareaRef.current
+    if (!ta) return
+    ta.style.height = 'auto'
+    ta.style.height = `${ta.scrollHeight}px`
+  }, [draftBody, selectedNode])
+
+  const originalTitle = selectedNode?.title || ''
+  const originalBody = selectedNode?.body || ''
+  const dirty = !!selectedNode && (draftTitle !== originalTitle || draftBody !== originalBody)
+
+  const handleSave = async () => {
+    if (!selectedNode || !dirty || saving) return
+    setSaving(true)
+    try {
+      const res = await fetch(`${BACKEND_URL}/materials/${selectedNode.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: draftTitle, body: draftBody }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setData((prev) => prev ? {
+        ...prev,
+        nodes: prev.nodes.map((n) =>
+          String(n.id) === String(selectedNode.id)
+            ? { ...n, title: draftTitle, body: draftBody }
+            : n,
+        ),
+      } : prev)
+      window.dispatchEvent(new CustomEvent('kando:media-changed'))
+      setSaved(true)
+      setTimeout(() => setSaved(false), 1500)
+    } catch (e) {
+      console.error('Save failed:', e)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   void PANEL_WIDTH_DEFAULT
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -421,7 +477,17 @@ export default function ThemeGraphCard({
             aria-hidden={!selectedNode}
           >
             {selectedNode && (
-              <div className="graphcard_detail_inner">
+              <div
+                className="graphcard_detail_inner"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  boxSizing: 'border-box',
+                  minHeight: 0,
+                  overflowY: 'auto',
+                  overscrollBehavior: 'contain',
+                }}
+              >
                 {selectedNode.preview_url && (
                   <img
                     className="graphcard_detail_img"
@@ -429,14 +495,92 @@ export default function ThemeGraphCard({
                     alt={selectedNode.title}
                   />
                 )}
-                <div className="graphcard_detail_title">
-                  {selectedNode.title || 'untitled'}
-                </div>
+                <input
+                  className="graphcard_detail_title"
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  placeholder="untitled"
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    borderBottom: '1px solid rgba(255,255,255,0.15)',
+                    color: 'inherit',
+                    font: 'inherit',
+                    fontSize: 'inherit',
+                    width: '100%',
+                    padding: '4px 0',
+                    outline: 'none',
+                  }}
+                />
                 <div className="graphcard_detail_date">
                   {formatDate(themeCreatedAt)}
                 </div>
-                {selectedNode.body && (
-                  <div className="graphcard_detail_body">{selectedNode.body}</div>
+                <textarea
+                  ref={bodyTextareaRef}
+                  className="graphcard_detail_body"
+                  value={draftBody}
+                  onChange={(e) => setDraftBody(e.target.value)}
+                  placeholder="Add your thoughts..."
+                  rows={1}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'inherit',
+                    font: 'inherit',
+                    width: '100%',
+                    padding: '8px 0',
+                    outline: 'none',
+                    resize: 'none',
+                    overflow: 'hidden',
+                    boxSizing: 'border-box',
+                    lineHeight: 1.6,
+                    flexShrink: 0,
+                  }}
+                />
+                {dirty && (
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={saving}
+                    style={{
+                      marginTop: 12,
+                      padding: '8px 18px',
+                      background: '#f6c453',
+                      border: 'none',
+                      borderRadius: 8,
+                      color: '#1a1a1a',
+                      cursor: saving ? 'not-allowed' : 'pointer',
+                      opacity: saving ? 0.6 : 1,
+                      fontWeight: 500,
+                      alignSelf: 'flex-start',
+                    }}
+                  >
+                    {saving ? 'Saving…' : 'Save'}
+                  </button>
+                )}
+                {saved && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      color: '#7dd87d',
+                      fontSize: 13,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      alignSelf: 'flex-start',
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                      <path
+                        d="M3 7l3 3 5-6"
+                        stroke="#7dd87d"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    Saved
+                  </div>
                 )}
               </div>
             )}

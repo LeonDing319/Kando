@@ -4,3 +4,4 @@ httpx
 python-dotenv
 python-multipart
 vikingdb-python-sdk
+claude-agent-sdk
