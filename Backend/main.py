@@ -1,3 +1,4 @@
+import asyncio
 import os
 import time
 from contextlib import asynccontextmanager
@@ -12,12 +13,14 @@ from vector_store import (
     embed_image,
     upsert_material,
     update_material_text,
+    delete_material,
     list_all_materials,
     invalidate_materials_cache,
 )
 from classify import classify_material, incremental_center, _local_paths_for_theme
 from graph import get_vectors, compute_links
 from llm import name_theme
+from agent.expand import run_expand, ExpandError
 
 
 IMAGES_DIR = "/Users/admin/Leon/AI/AI实践/VibeCoding/Kando/Image"
@@ -144,6 +147,12 @@ def patch_material(material_id: int, payload: MaterialTextUpdate):
     return {"ok": True, "id": material_id}
 
 
+@app.delete("/materials/{material_id}")
+def del_material(material_id: int):
+    delete_material(material_id)
+    return {"ok": True, "id": material_id}
+
+
 @app.get("/themes/{theme_id}/graph")
 def theme_graph(theme_id: int):
     materials = [
@@ -158,6 +167,55 @@ def theme_graph(theme_id: int):
         n["id"] = str(n["id"])
         nodes.append(n)
     return {"nodes": nodes, "links": links}
+
+
+@app.post("/themes/{theme_id}/expand")
+async def expand_theme(theme_id: int):
+    target_theme = next((t for t in list_themes() if t["id"] == theme_id), None)
+    if target_theme is None:
+        raise HTTPException(status_code=404, detail="theme not found")
+
+    try:
+        result = await run_expand(theme_id)
+    except ExpandError as e:
+        raise HTTPException(status_code=500, detail=f"Agent failed: {e}")
+
+    title = result.get("title", "")
+    body = result.get("body", "")
+    sources = result.get("sources", []) or []
+
+    if sources:
+        sources_block = "\n\nSources:\n" + "\n".join(f"• {url}" for url in sources)
+        body = body + sources_block
+
+    upsert_material(
+        url="",
+        material_type="agent_expansion",
+        theme_id=str(theme_id),
+        title=title,
+        body=body,
+    )
+    invalidate_materials_cache()
+
+    for _ in range(15):
+        materials = await asyncio.to_thread(list_all_materials)
+        if any(
+            m.get("title") == title
+            and str(m.get("theme_id")) == str(theme_id)
+            and m.get("type") == "agent_expansion"
+            for m in materials
+        ):
+            break
+        await asyncio.sleep(2)
+        invalidate_materials_cache()
+
+    return {
+        "ok": True,
+        "theme_id": theme_id,
+        "title": title,
+        "body": body,
+        "sources": sources,
+    }
 
 
 @app.get("/themes")

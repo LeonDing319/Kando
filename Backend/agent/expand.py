@@ -29,6 +29,10 @@ from vector_store import list_all_materials
 PROMPT_PATH = Path(__file__).resolve().parent / "prompt.md"
 
 
+class ExpandError(Exception):
+    """Agent 跑失败或输出格式不对时抛出."""
+
+
 @tool(
     "get_theme_materials",
     "Fetch all materials (title and body) for a given theme by theme id. Returns the list of nodes in that theme.",
@@ -78,7 +82,12 @@ def extract_json(text: str) -> dict | None:
     return None
 
 
-async def run_expand(theme_id: int) -> None:
+async def run_expand(theme_id: int, verbose: bool = False) -> dict[str, Any]:
+    """跑视角拓展 Agent，返回解析后的 {title, body, sources}。
+
+    verbose=True 时打印 Agent 中间消息（CLI 调试用）。
+    Agent 跑失败或输出不合法时抛 ExpandError。
+    """
     system_prompt = load_system_prompt()
 
     kando_server = create_sdk_mcp_server(
@@ -99,64 +108,54 @@ async def run_expand(theme_id: int) -> None:
 
     user_prompt = f"Please expand theme id={theme_id} with a new perspective node."
 
-    print(f"\n{'=' * 60}")
-    print(f"  Kando Agent: expanding theme id={theme_id}")
-    print(f"{'=' * 60}\n")
-
     final_text: str | None = None
-
     async for message in query(prompt=user_prompt, options=options):
-        if isinstance(message, AssistantMessage):
+        if verbose and isinstance(message, AssistantMessage):
             for block in message.content:
                 if isinstance(block, TextBlock):
                     print(f"[Agent]\n{block.text}\n")
                 elif isinstance(block, ToolUseBlock):
                     print(f"[Tool call] {block.name}")
                     print(f"  input: {json.dumps(block.input, ensure_ascii=False)}\n")
-        elif isinstance(message, ResultMessage):
-            print(f"[Done] status={message.subtype}")
+        if isinstance(message, ResultMessage):
+            if verbose:
+                print(f"[Done] status={message.subtype}")
             if message.subtype == "success":
                 final_text = message.result
 
     if not final_text:
-        print("\n[Error] No final result received.")
-        return
-
-    print(f"\n{'-' * 60}")
-    print("Raw output:")
-    print(f"{'-' * 60}")
-    print(final_text)
+        raise ExpandError("Agent did not return a final result")
 
     parsed = extract_json(final_text)
-    print(f"\n{'-' * 60}")
-    print("Parsed JSON:")
-    print(f"{'-' * 60}")
     if parsed is None:
-        print("[Failed to parse JSON from output]")
-        return
-    print(json.dumps(parsed, ensure_ascii=False, indent=2))
+        raise ExpandError(f"Failed to parse JSON from Agent output: {final_text!r}")
 
-    print(f"\n{'-' * 60}")
-    print("Schema check:")
-    print(f"{'-' * 60}")
-    ok = True
     for field in ("title", "body", "sources"):
         if field not in parsed:
-            print(f"  [FAIL] missing field: {field}")
-            ok = False
-        else:
-            print(f"  [OK] {field} present")
-    if isinstance(parsed.get("title"), str):
-        wc = len(parsed["title"].split())
+            raise ExpandError(f"Missing required field: {field}")
+
+    return parsed
+
+
+def _print_cli_summary(result: dict[str, Any]) -> None:
+    sep = "·" * 60
+    print(f"\n{sep}")
+    print("Parsed JSON:")
+    print(sep)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+    print(f"\n{sep}")
+    print("Schema check:")
+    print(sep)
+    if isinstance(result.get("title"), str):
+        wc = len(result["title"].split())
         print(f"  title word count: {wc} (limit: 5)")
-    if isinstance(parsed.get("body"), str):
-        wc = len(parsed["body"].split())
+    if isinstance(result.get("body"), str):
+        wc = len(result["body"].split())
         print(f"  body word count: {wc} (target: 150 to 250)")
-    if isinstance(parsed.get("sources"), list):
-        print(f"  sources count: {len(parsed['sources'])}")
-    print(f"\n{'=' * 60}")
-    print(f"  {'PASS' if ok else 'FAIL'}")
-    print(f"{'=' * 60}\n")
+    if isinstance(result.get("sources"), list):
+        print(f"  sources count: {len(result['sources'])}")
+    print()
 
 
 def main() -> None:
@@ -168,7 +167,19 @@ def main() -> None:
     except ValueError:
         print(f"Invalid theme_id: {sys.argv[1]}")
         sys.exit(1)
-    asyncio.run(run_expand(theme_id))
+
+    banner = "=" * 60
+    print(f"\n{banner}")
+    print(f"  Kando Agent: expanding theme id={theme_id}")
+    print(f"{banner}\n")
+
+    try:
+        result = asyncio.run(run_expand(theme_id, verbose=True))
+    except ExpandError as e:
+        print(f"\n[Error] {e}")
+        sys.exit(1)
+
+    _print_cli_summary(result)
 
 
 if __name__ == "__main__":

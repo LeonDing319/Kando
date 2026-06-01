@@ -13,6 +13,7 @@ from vikingdb.vector import (
     FullModalData,
     UpsertDataRequest,
     UpdateDataRequest,
+    DeleteDataRequest,
     SearchByRandomRequest,
 )
 
@@ -140,6 +141,12 @@ def update_material_text(material_id: int, title: str, body: str) -> str:
     response = _collection_client.update(
         UpdateDataRequest(data=[{"__AUTO_ID__": material_id, "text": text_value}])
     )
+    invalidate_materials_cache()
+    return response.request_id
+
+
+def delete_material(material_id: int) -> str:
+    response = _collection_client.delete(DeleteDataRequest(ids=[material_id]))
     invalidate_materials_cache()
     return response.request_id
 

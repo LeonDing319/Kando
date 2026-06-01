@@ -36,10 +36,24 @@ type GraphData = {
 
 type SimNode = SimulationNodeDatum & {
   id: string
+  type: string | null
   preview_url: string | null
   title: string
   body: string
 }
+
+function nodeHue(id: string): number {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0
+  return Math.abs(h) % 360
+}
+
+const EXPAND_STAGES: { delay: number; text: string }[] = [
+  { delay: 0, text: 'Reading context…' },
+  { delay: 4000, text: 'Analyzing the gap…' },
+  { delay: 9000, text: 'Searching the web…' },
+  { delay: 28000, text: 'Generating new perspective…' },
+]
 
 type SimLink = SimulationLinkDatum<SimNode>
 
@@ -83,6 +97,11 @@ export default function ThemeGraphCard({
   const [draftBody, setDraftBody] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [expanding, setExpanding] = useState(false)
+  const [stageText, setStageText] = useState('')
+  const [reloadCounter, setReloadCounter] = useState(0)
+  const [deleting, setDeleting] = useState(false)
+  const stageTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
 
   const svgRef = useRef<SVGSVGElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -111,7 +130,7 @@ export default function ThemeGraphCard({
     return () => {
       cancelled = true
     }
-  }, [themeId])
+  }, [themeId, reloadCounter])
 
   useEffect(() => {
     if (!data) return
@@ -121,6 +140,7 @@ export default function ThemeGraphCard({
       const angle = (i / data.nodes.length) * Math.PI * 2
       return {
         id: String(n.id),
+        type: n.type,
         preview_url: n.preview_url,
         title: n.title,
         body: n.body,
@@ -326,6 +346,61 @@ export default function ThemeGraphCard({
     }
   }
 
+  const handleDelete = async () => {
+    if (!selectedNode || deleting) return
+    if (!window.confirm('Delete this node? This cannot be undone.')) return
+    setDeleting(true)
+    try {
+      const res = await fetch(`${BACKEND_URL}/materials/${selectedNode.id}`, {
+        method: 'DELETE',
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setSelectedId(null)
+      setReloadCounter((c) => c + 1)
+      window.dispatchEvent(new CustomEvent('kando:media-changed'))
+    } catch (e) {
+      console.error('Delete failed:', e)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const handleExpand = async () => {
+    if (expanding) return
+    setExpanding(true)
+    setStageText('')
+
+    const timers: ReturnType<typeof setTimeout>[] = []
+    for (const stage of EXPAND_STAGES) {
+      timers.push(setTimeout(() => setStageText(stage.text), stage.delay))
+    }
+    stageTimersRef.current = timers
+
+    try {
+      const res = await fetch(`${BACKEND_URL}/themes/${themeId}/expand`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      await res.json()
+      setReloadCounter((c) => c + 1)
+      window.dispatchEvent(new CustomEvent('kando:media-changed'))
+    } catch (e) {
+      console.error('Expand failed:', e)
+    } finally {
+      timers.forEach((t) => clearTimeout(t))
+      stageTimersRef.current = []
+      setExpanding(false)
+      setStageText('')
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      stageTimersRef.current.forEach((t) => clearTimeout(t))
+    }
+  }, [])
+
   void PANEL_WIDTH_DEFAULT
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -399,6 +474,27 @@ export default function ThemeGraphCard({
                       <circle r={NODE_RADIUS} cx={0} cy={0} />
                     </clipPath>
                   ))}
+                  {nodes
+                    .filter((n) => n.type === 'agent_expansion')
+                    .map((n) => {
+                      const hue = nodeHue(n.id)
+                      return (
+                        <linearGradient
+                          key={`grad-${n.id}`}
+                          id={`grad-${n.id}`}
+                          x1="0%"
+                          y1="0%"
+                          x2="100%"
+                          y2="100%"
+                        >
+                          <stop offset="0%" stopColor={`hsl(${hue}, 82%, 68%)`} />
+                          <stop
+                            offset="100%"
+                            stopColor={`hsl(${(hue + 55) % 360}, 78%, 52%)`}
+                          />
+                        </linearGradient>
+                      )
+                    })}
                 </defs>
 
                 <g>
@@ -434,7 +530,13 @@ export default function ThemeGraphCard({
                         style={{ cursor: 'grab' }}
                         onMouseDown={(e) => handleNodeMouseDown(e, n)}
                       >
-                        {n.preview_url && (
+                        {n.type === 'agent_expansion' ? (
+                          <circle
+                            r={NODE_RADIUS}
+                            fill={`url(#grad-${n.id})`}
+                            clipPath={`url(#clip-${n.id})`}
+                          />
+                        ) : n.preview_url ? (
                           <image
                             href={n.preview_url}
                             x={-NODE_RADIUS}
@@ -444,7 +546,7 @@ export default function ThemeGraphCard({
                             preserveAspectRatio="xMidYMid slice"
                             clipPath={`url(#clip-${n.id})`}
                           />
-                        )}
+                        ) : null}
                         <circle
                           r={NODE_RADIUS}
                           fill="none"
@@ -582,10 +684,59 @@ export default function ThemeGraphCard({
                     Saved
                   </div>
                 )}
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  style={{
+                    marginTop: 40,
+                    padding: '8px 18px',
+                    background: 'transparent',
+                    border: '1px solid rgba(239, 68, 68, 0.5)',
+                    borderRadius: 8,
+                    color: '#ef6868',
+                    fontSize: 13,
+                    cursor: deleting ? 'not-allowed' : 'pointer',
+                    opacity: deleting ? 0.6 : 1,
+                    alignSelf: 'flex-start',
+                    transition: 'background 0.18s, color 0.18s, border-color 0.18s',
+                  }}
+                  onMouseEnter={(e) => {
+                    if (deleting) return
+                    e.currentTarget.style.background = 'rgba(239, 68, 68, 0.12)'
+                    e.currentTarget.style.color = '#ff8888'
+                    e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.8)'
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'transparent'
+                    e.currentTarget.style.color = '#ef6868'
+                    e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.5)'
+                  }}
+                >
+                  {deleting ? 'Deleting…' : 'Delete this node'}
+                </button>
               </div>
             )}
           </aside>
         </div>
+        <button
+          type="button"
+          className="graphcard_inspire"
+          onClick={handleExpand}
+          disabled={expanding}
+        >
+          {expanding ? (
+            <>
+              <span className="graphcard_inspire_spinner" />
+              <span>{stageText || EXPAND_STAGES[0].text}</span>
+            </>
+          ) : (
+            <>
+              <span className="graphcard_inspire_icon">✨</span>
+              <span>Inspiration</span>
+            </>
+          )}
+        </button>
       </div>
     </div>
   )
