@@ -13,6 +13,7 @@
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.6.1",
     "@types/d3-force": "^3.0.10",
+    "@vfx-js/core": "^1.0.0",
     "d3-force": "^3.0.0",
     "image-size": "^2.0.2",
     "lil-gui": "^0.21.0",

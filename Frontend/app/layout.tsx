@@ -5,6 +5,7 @@ import Sidebar from '@/components/Sidebar'
 import MindspaceLayer from '@/components/MindspaceLayer'
 import BackgroundGui from '@/components/BackgroundGui'
 import HandTracker from '@/components/mediapipe/HandTracker'
+import FluidFeedback from '@/components/mediapipe/FluidFeedback'
 import MaterialDetail from '@/components/MaterialDetail'
 import OnboardingChoreographer from '@/components/OnboardingChoreographer'
 
@@ -40,6 +41,7 @@ export default function RootLayout({
         <MindspaceLayer />
         <BackgroundGui />
         <HandTracker />
+        <FluidFeedback />
         <MaterialDetail />
         {children}
       </body>

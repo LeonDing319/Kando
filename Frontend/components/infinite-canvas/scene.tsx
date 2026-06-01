@@ -231,6 +231,7 @@ function MediaPlane({
       scale={displayScale}
       visible={false}
       geometry={PLANE_GEOMETRY}
+      userData={{ media }}
       onClick={handleClick}
       onPointerOver={handlePointerOver}
       onPointerOut={handlePointerOut}
@@ -338,13 +339,14 @@ const createInitialState = (camZ: number): ControllerState => ({
 });
 
 function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onTextureProgress?: (progress: number) => void }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
   const isTouchDevice = useIsTouchDevice();
   const [, getKeys] = useKeyboardControls<keyof KeyboardKeys>();
 
   const state = React.useRef<ControllerState>(createInitialState(INITIAL_CAMERA_Z));
   const cameraGridRef = React.useRef<CameraGridState>({ cx: 0, cy: 0, cz: 0, camZ: camera.position.z });
   const idleZoomPausedRef = React.useRef(false);
+  const frozenRef = React.useRef(false);
   const handCmdRef = React.useRef({ panX: 0, panY: 0, zoom: 0 });
 
   React.useEffect(() => {
@@ -355,6 +357,36 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
     window.addEventListener("kando-idle-zoom", handler);
     return () => window.removeEventListener("kando-idle-zoom", handler);
   }, []);
+
+  React.useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ frozen: boolean }>).detail;
+      frozenRef.current = !!detail?.frozen;
+    };
+    window.addEventListener("kando-canvas-freeze", handler);
+    return () => window.removeEventListener("kando-canvas-freeze", handler);
+  }, []);
+
+  // Fluid mode: a pinch gesture acts as a click. Raycast from the cursor (NDC)
+  // and open the first visible card hit, reusing the normal open path.
+  React.useEffect(() => {
+    const raycaster = new THREE.Raycaster();
+    const handler = (e: Event) => {
+      const d = (e as CustomEvent<{ x: number; y: number }>).detail;
+      if (!d) return;
+      raycaster.setFromCamera(new THREE.Vector2(d.x, d.y), camera);
+      const hits = raycaster.intersectObjects(scene.children, true);
+      for (const h of hits) {
+        const m = (h.object.userData as { media?: MediaItem }).media;
+        if (h.object.visible && m) {
+          window.dispatchEvent(new CustomEvent("kando:material-open", { detail: m }));
+          break;
+        }
+      }
+    };
+    window.addEventListener("kando-hand-click", handler);
+    return () => window.removeEventListener("kando-hand-click", handler);
+  }, [camera, scene]);
 
   React.useEffect(() => {
     const handler = (e: Event) => {
@@ -482,6 +514,19 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
   useFrame(() => {
     const s = state.current;
     const now = performance.now();
+
+    // Fluid mode: canvas fully frozen — no pan/zoom, no flight drift.
+    if (frozenRef.current) {
+      s.targetVel.x = 0;
+      s.targetVel.y = 0;
+      s.targetVel.z = 0;
+      s.velocity.x = 0;
+      s.velocity.y = 0;
+      s.velocity.z = 0;
+      s.scrollAccum = 0;
+      camera.position.set(s.basePos.x + s.drift.x, s.basePos.y + s.drift.y, s.basePos.z);
+      return;
+    }
 
     const { forward, backward, left, right, up, down } = getKeys();
     if (forward) s.targetVel.z -= KEYBOARD_SPEED;

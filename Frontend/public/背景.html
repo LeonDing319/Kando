@@ -261,6 +261,7 @@
     };
     window.addEventListener('message', (e) => {
         if (!e.data || e.data.source !== 'kando-bg-gui') return;
+        if (e.data.key === 'paused') { paused = !!e.data.value; return; }
         const u = uniformMap[e.data.key];
         if (u && uniforms[u]) uniforms[u].value = e.data.value;
     });
@@ -285,10 +286,17 @@
 
     // 6. Animation Loop
     const clock = new THREE.Clock();
+    let simTime = 0;
+    let lastT = 0;
+    let paused = false;
 
     function animate() {
         requestAnimationFrame(animate);
-        uniforms.iTime.value = clock.getElapsedTime();
+        const now = clock.getElapsedTime();
+        // Pausing freezes simTime (no flight, fully static) without jumping on resume.
+        if (!paused) simTime += now - lastT;
+        lastT = now;
+        uniforms.iTime.value = simTime;
         renderer.render(scene, camera);
     }
 

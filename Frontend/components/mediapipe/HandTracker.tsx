@@ -13,6 +13,31 @@ const ZOOM_DEADZONE = 0.05
 const ZOOM_RANGE = 0.3
 const STABILIZE_FRAMES = 30
 const STABILIZE_STD = 0.005
+const TOGGLE_DEBOUNCE_MS = 600
+const FIST_FOLD_COUNT = 3
+const PINCH_RATIO = 0.45
+const CLICK_DEBOUNCE_MS = 500
+const DOUBLE_PINCH_MS = 500
+
+// A finger is "folded" when its tip is closer to the wrist than its PIP joint.
+// Fist when at least FIST_FOLD_COUNT of the four non-thumb fingers are folded.
+const FINGER_TIP_PIP: [number, number][] = [
+  [8, 6],
+  [12, 10],
+  [16, 14],
+  [20, 18],
+]
+
+function isFist(hand: NormalizedLandmark[]): boolean {
+  const wrist = hand[0]
+  let folded = 0
+  for (const [tip, pip] of FINGER_TIP_PIP) {
+    const dt = (hand[tip].x - wrist.x) ** 2 + (hand[tip].y - wrist.y) ** 2
+    const dp = (hand[pip].x - wrist.x) ** 2 + (hand[pip].y - wrist.y) ** 2
+    if (dt < dp) folded++
+  }
+  return folded >= FIST_FOLD_COUNT
+}
 
 function applyDeadzone(value: number, deadzone: number, range: number): number {
   const abs = Math.abs(value)
@@ -125,6 +150,18 @@ export default function HandTracker() {
     let stream: MediaStream | null = null
     let baseHandSize: number | null = null
     let stabilizeBuffer: number[] = []
+    let mode: 'navigate' | 'fluid' = 'navigate'
+    let wasFist = false
+    let lastToggleTs = 0
+    let wasPinch = false
+    let lastClickTs = 0
+    let lastPinchTs = 0
+    let detailOpen = false
+
+    const onDetailToggle = (e: Event) => {
+      detailOpen = !!(e as CustomEvent<{ open: boolean }>).detail?.open
+    }
+    window.addEventListener('kando:detail-toggle', onDetailToggle)
 
     async function setup() {
       try {
@@ -156,6 +193,60 @@ export default function HandTracker() {
 
           if (result.landmarks.length > 0) {
             const hand = result.landmarks[0]
+
+            // Fist toggles navigate/fluid mode — but is fully disabled while an
+            // image is open. Then the only active gesture is double-pinch to exit.
+            const fist = isFist(hand)
+            if (!detailOpen && fist && !wasFist && ts - lastToggleTs > TOGGLE_DEBOUNCE_MS) {
+              mode = mode === 'fluid' ? 'navigate' : 'fluid'
+              lastToggleTs = ts
+              const frozen = mode === 'fluid'
+              window.dispatchEvent(new CustomEvent('kando-hand-mode', { detail: { mode } }))
+              window.dispatchEvent(new CustomEvent('kando-canvas-freeze', { detail: { frozen } }))
+              // re-calibrate zoom next time we return to navigate
+              baseHandSize = null
+              stabilizeBuffer = []
+            }
+            wasFist = fist
+
+            if (mode === 'fluid') {
+              // canvas is frozen; hand stirs the fluid (via the kando-hand event above)
+              // and acts as a cursor: pinch (thumb tip + index tip) = click.
+              const thumb = hand[4]
+              const index = hand[8]
+              const palm = hand[9]
+              const pinchDist = Math.sqrt((thumb.x - index.x) ** 2 + (thumb.y - index.y) ** 2)
+              const wrist = hand[0]
+              const span = Math.sqrt((wrist.x - palm.x) ** 2 + (wrist.y - palm.y) ** 2)
+              // A real pinch keeps the middle finger extended; a fist curls it in.
+              // Require both (not a fist AND middle extended) so a fist never reads as a pinch.
+              const midTip = (hand[12].x - wrist.x) ** 2 + (hand[12].y - wrist.y) ** 2
+              const midPip = (hand[10].x - wrist.x) ** 2 + (hand[10].y - wrist.y) ** 2
+              const midExtended = midTip > midPip
+              const pinch = !fist && midExtended && span > 0 && pinchDist < span * PINCH_RATIO
+              if (pinch && !wasPinch) {
+                if (detailOpen) {
+                  // image open: pinch twice quickly = go back to mindspace
+                  if (lastPinchTs > 0 && ts - lastPinchTs < DOUBLE_PINCH_MS) {
+                    window.dispatchEvent(new CustomEvent('kando-hand-back'))
+                    lastPinchTs = 0
+                  } else {
+                    lastPinchTs = ts
+                  }
+                } else if (ts - lastClickTs > CLICK_DEBOUNCE_MS) {
+                  // mindspace: single pinch = click at the cursor (fluid position)
+                  const ndcX = 1 + palm.x * (-2)
+                  const ndcY = 1 + palm.y * (-2)
+                  window.dispatchEvent(new CustomEvent('kando-hand-click', { detail: { x: ndcX, y: ndcY } }))
+                  lastClickTs = ts
+                }
+              }
+              wasPinch = pinch
+              dispatchCmd(0, 0, 0)
+              raf = requestAnimationFrame(loop)
+              return
+            }
+
             const wrist = hand[0]
             const midBase = hand[9]
             const dx = wrist.x + midBase.x * (-1)
@@ -206,6 +297,8 @@ export default function HandTracker() {
           } else {
             baseHandSize = null
             stabilizeBuffer = []
+            wasFist = false
+            wasPinch = false
             dispatchCmd(0, 0, 0)
           }
 
@@ -222,9 +315,13 @@ export default function HandTracker() {
     return () => {
       cancelled = true
       cancelAnimationFrame(raf)
+      window.removeEventListener('kando:detail-toggle', onDetailToggle)
       if (stream) stream.getTracks().forEach((t) => t.stop())
       if (landmarker) landmarker.close()
       dispatchCmd(0, 0, 0)
+      // reset to navigate and unfreeze the canvas when hand tracking is turned off
+      window.dispatchEvent(new CustomEvent('kando-hand-mode', { detail: { mode: 'navigate' } }))
+      window.dispatchEvent(new CustomEvent('kando-canvas-freeze', { detail: { frozen: false } }))
     }
   }, [enabled])
 

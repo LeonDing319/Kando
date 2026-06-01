@@ -25,8 +25,17 @@ function postToBackground(key: ParamKey, value: number) {
   iframe.contentWindow.postMessage({ source: 'kando-bg-gui', key, value }, '*')
 }
 
+// Pause/resume the background's own clock (fluid mode freezes it entirely).
+function postPause(paused: boolean) {
+  const iframe = document.querySelector<HTMLIFrameElement>('.background-iframe')
+  if (!iframe || !iframe.contentWindow) return
+  iframe.contentWindow.postMessage({ source: 'kando-bg-gui', key: 'paused', value: paused ? 1 : 0 }, '*')
+}
+
 export default function BackgroundGui() {
   const currentRef = useRef<Record<ParamKey, number>>({ ...DEFAULTS })
+  const savedSpeedRef = useRef<number | null>(null)
+  const frozenRef = useRef(false)
 
   useEffect(() => {
     const params = currentRef.current
@@ -81,7 +90,10 @@ export default function BackgroundGui() {
         const elapsed = performance.now() - t0
         const t = Math.min(1, elapsed / duration)
         for (const k of PARAM_KEYS) {
-          const v = start[k] + (target[k] - start[k]) * t
+          let v = start[k] + (target[k] - start[k]) * t
+          // While the canvas is frozen (fluid mode), the background must stay
+          // still — pin flight speed to 0 regardless of detail open/close resets.
+          if (k === 'speed' && frozenRef.current) v = 0
           currentRef.current[k] = v
           postToBackground(k, v)
         }
@@ -99,6 +111,28 @@ export default function BackgroundGui() {
       window.removeEventListener('kando:bg-params', handler)
       if (rafId) cancelAnimationFrame(rafId)
     }
+  }, [])
+
+  // Fluid mode freezes the canvas; the background flight must stop too.
+  // Save the current flight speed, drop it to 0, restore it on unfreeze.
+  useEffect(() => {
+    const onFreeze = (e: Event) => {
+      const frozen = !!(e as CustomEvent<{ frozen: boolean }>).detail?.frozen
+      frozenRef.current = frozen
+      postPause(frozen)
+      if (frozen) {
+        if (savedSpeedRef.current === null) savedSpeedRef.current = currentRef.current.speed
+        currentRef.current.speed = 0
+        postToBackground('speed', 0)
+      } else {
+        const v = savedSpeedRef.current ?? DEFAULTS.speed
+        currentRef.current.speed = v
+        postToBackground('speed', v)
+        savedSpeedRef.current = null
+      }
+    }
+    window.addEventListener('kando-canvas-freeze', onFreeze)
+    return () => window.removeEventListener('kando-canvas-freeze', onFreeze)
   }, [])
 
   return null
