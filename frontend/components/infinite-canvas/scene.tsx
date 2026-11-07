@@ -225,9 +225,10 @@ function MediaPlane({
         wokenInFreeze: false,
       };
     }
-    // 冻结时：没被碰过的图停在原姿态；被手或鼠标碰到的图照样晃，离开后慢慢收回到静止
-    const touched = mesh.userData.mouseHover === true || mesh.userData.handHover === true;
+    // 冻结时：没被碰过的图停在原姿态；只认手掌碰到的图，它照样晃，离开后慢慢收回到静止
+    // 冻结时不认鼠标，因为用手操作时鼠标常停在某张图上，会让那张图一直被当成碰着
     const frozen = swayState.frozen;
+    const touched = mesh.userData.handHover === true || (!frozen && mesh.userData.mouseHover === true);
     if (frozen && touched) floatRef.current.wokenInFreeze = true;
     if (!frozen) floatRef.current.wokenInFreeze = false;
     if (frozen && !floatRef.current.wokenInFreeze) return;
