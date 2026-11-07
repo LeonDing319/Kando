@@ -35,7 +35,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={blueSky.variable}>
       <body>
-        <iframe className="background-iframe" src="/背景.html" title="background" />
+        <iframe className="background-iframe" src="/background.html" title="background" />
         <OnboardingChoreographer />
         <Sidebar />
         <MindspaceLayer />

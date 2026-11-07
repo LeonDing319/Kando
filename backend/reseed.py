@@ -3,7 +3,7 @@
 然后遍历 Image/ 把所有图重新跑 embed + 自动分类。
 
 用法：
-    cd Backend && source venv/bin/activate && python3 reseed.py
+    cd backend && source venv/bin/activate && python3 reseed.py
 """
 
 import shutil
