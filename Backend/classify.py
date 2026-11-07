@@ -1,5 +1,4 @@
 import math
-from pathlib import Path
 from typing import Callable, Optional
 
 import db
@@ -7,7 +6,7 @@ from vector_store import list_all_materials
 
 
 THRESHOLD_ATTACH = 0.3
-IMAGES_DIR = Path("/Users/admin/Leon/AI/AI实践/VibeCoding/Kando/Image")
+IMAGES_DIR = db.IMAGES_DIR
 
 
 def cosine_similarity(a: list[float], b: list[float]) -> float:

@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 const BACKEND_URL = 'http://127.0.0.1:8000'
-const IMAGE_DIR = path.join(process.cwd(), '..', 'Image')
+const IMAGE_DIR = path.join(process.cwd(), '..', 'materials', 'images')
 
 type BackendMaterial = {
   id: number | string

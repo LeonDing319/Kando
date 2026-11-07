@@ -1,9 +1,13 @@
+import csv
 import json
 import sqlite3
 import time
 from pathlib import Path
 
 DB_PATH = Path(__file__).parent / "kando.db"
+MATERIALS_DIR = Path(__file__).resolve().parent.parent / "materials"
+IMAGES_DIR = MATERIALS_DIR / "images"
+MATERIALS_CSV = MATERIALS_DIR / "materials.csv"
 
 
 def get_connection() -> sqlite3.Connection:
@@ -24,6 +28,34 @@ def init_db() -> None:
                 created_at INTEGER NOT NULL
             )
             """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS materials (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL DEFAULT '',
+                type TEXT NOT NULL,
+                theme_id TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL DEFAULT '',
+                body TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL
+            )
+            """
+        )
+
+
+def seed_materials_from_csv(csv_path: Path = MATERIALS_CSV) -> None:
+    """素材表为空时，从 materials.csv 导入示例素材。"""
+    with get_connection() as conn:
+        if conn.execute("SELECT COUNT(*) FROM materials").fetchone()[0] > 0:
+            return
+        with open(csv_path, encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        now = int(time.time())
+        conn.executemany(
+            "INSERT INTO materials (url, type, theme_id, title, body, created_at) "
+            "VALUES (?, 'image', '', ?, ?, ?)",
+            [(f"local://{r['image']}", r["title"], r["body"], now) for r in rows],
         )
 
 

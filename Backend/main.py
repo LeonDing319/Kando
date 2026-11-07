@@ -1,4 +1,3 @@
-import asyncio
 import os
 import time
 from contextlib import asynccontextmanager
@@ -8,14 +7,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from db import init_db, list_themes, update_theme_center, update_theme_name
+from db import (
+    IMAGES_DIR,
+    init_db,
+    seed_materials_from_csv,
+    list_themes,
+    update_theme_center,
+    update_theme_name,
+)
 from vector_store import (
     embed_image,
     upsert_material,
     update_material_text,
     delete_material,
     list_all_materials,
-    invalidate_materials_cache,
 )
 from classify import classify_material, incremental_center, _local_paths_for_theme
 from graph import get_vectors, compute_links
@@ -23,17 +28,13 @@ from llm import name_theme
 from agent.expand import run_expand, ExpandError
 
 
-IMAGES_DIR = "/Users/admin/Leon/AI/AI实践/VibeCoding/Kando/Image"
 BACKEND_ORIGIN = "http://127.0.0.1:8000"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    try:
-        list_all_materials()
-    except Exception:
-        pass
+    seed_materials_from_csv()
     yield
 
 
@@ -126,7 +127,6 @@ async def upload_image(
         title=title or original,
         body=body,
     )
-    invalidate_materials_cache()
     return result
 
 
@@ -195,19 +195,6 @@ async def expand_theme(theme_id: int):
         title=title,
         body=body,
     )
-    invalidate_materials_cache()
-
-    for _ in range(15):
-        materials = await asyncio.to_thread(list_all_materials)
-        if any(
-            m.get("title") == title
-            and str(m.get("theme_id")) == str(theme_id)
-            and m.get("type") == "agent_expansion"
-            for m in materials
-        ):
-            break
-        await asyncio.sleep(2)
-        invalidate_materials_cache()
 
     return {
         "ok": True,

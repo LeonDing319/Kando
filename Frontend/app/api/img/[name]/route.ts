@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { NextRequest } from 'next/server'
 
-const IMAGE_DIR = path.join(process.cwd(), '..', 'Image')
+const IMAGE_DIR = path.join(process.cwd(), '..', 'materials', 'images')
 
 const mimes: Record<string, string> = {
   '.jpg': 'image/jpeg',

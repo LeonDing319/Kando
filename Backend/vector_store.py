@@ -1,8 +1,6 @@
 import base64
-import json
 import os
 import time
-import threading
 from dotenv import load_dotenv
 from vikingdb import IAM
 from vikingdb.vector import (
@@ -11,11 +9,9 @@ from vikingdb.vector import (
     EmbeddingModelOpt,
     EmbeddingData,
     FullModalData,
-    UpsertDataRequest,
-    UpdateDataRequest,
-    DeleteDataRequest,
-    SearchByRandomRequest,
 )
+
+from db import get_connection
 
 load_dotenv()
 
@@ -36,13 +32,6 @@ def _make_client() -> VikingDB:
 
 _client = _make_client()
 _embedding_client = _client.embedding()
-_collection_client = _client.collection(
-    collection_name=os.environ["VIKINGDB_COLLECTION"]
-)
-_index_client = _client.index(
-    collection_name=os.environ["VIKINGDB_COLLECTION"],
-    index_name=os.environ["VIKINGDB_INDEX"],
-)
 
 DOUBAO_MODEL_NAME = "doubao-embedding-vision"
 DOUBAO_MODEL_VERSION = "251215"
@@ -77,78 +66,36 @@ def embed_image(image_path: str) -> list[float]:
     return list(response.result.data[0].dense)
 
 
-_materials_cache: tuple[float, list[dict]] | None = None
-_materials_cache_lock = threading.Lock()
-MATERIALS_CACHE_TTL = 60.0
+def _row_to_material(row) -> dict:
+    return {
+        "id": row["id"],
+        "url": row["url"],
+        "type": row["type"],
+        "theme_id": row["theme_id"],
+        "title": row["title"],
+        "body": row["body"],
+    }
 
 
-def _parse_text_field(raw: str | None) -> tuple[str, str]:
-    if not raw:
-        return "", ""
-    try:
-        data = json.loads(raw)
-        if isinstance(data, dict):
-            return data.get("title", "") or "", data.get("body", "") or ""
-    except (json.JSONDecodeError, TypeError):
-        pass
-    return raw, ""
+def list_all_materials() -> list[dict]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT id, url, type, theme_id, title, body FROM materials ORDER BY id"
+        ).fetchall()
+    return [_row_to_material(r) for r in rows]
 
 
-def _fetch_all_materials(limit: int) -> list[dict]:
-    response = _index_client.search_by_random(SearchByRandomRequest(limit=limit))
-    if not response.result or not response.result.data:
-        return []
-    out: list[dict] = []
-    for item in response.result.data:
-        fields = item.fields or {}
-        title, body = _parse_text_field(fields.get("text"))
-        out.append(
-            {
-                "id": item.id,
-                "url": fields.get("url"),
-                "type": fields.get("type"),
-                "theme_id": str(fields.get("theme_id", "")),
-                "title": title,
-                "body": body,
-                "image": fields.get("image"),
-            }
+def update_material_text(material_id: int, title: str, body: str) -> None:
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE materials SET title = ?, body = ? WHERE id = ?",
+            (title, body, material_id),
         )
-    return out
 
 
-def list_all_materials(limit: int = 500) -> list[dict]:
-    global _materials_cache
-    now = time.time()
-    cached = _materials_cache
-    if cached and now - cached[0] < MATERIALS_CACHE_TTL:
-        return cached[1]
-    with _materials_cache_lock:
-        cached = _materials_cache
-        if cached and now - cached[0] < MATERIALS_CACHE_TTL:
-            return cached[1]
-        data = _fetch_all_materials(limit)
-        _materials_cache = (time.time(), data)
-        return data
-
-
-def invalidate_materials_cache() -> None:
-    global _materials_cache
-    _materials_cache = None
-
-
-def update_material_text(material_id: int, title: str, body: str) -> str:
-    text_value = json.dumps({"title": title, "body": body}, ensure_ascii=False)
-    response = _collection_client.update(
-        UpdateDataRequest(data=[{"__AUTO_ID__": material_id, "text": text_value}])
-    )
-    invalidate_materials_cache()
-    return response.request_id
-
-
-def delete_material(material_id: int) -> str:
-    response = _collection_client.delete(DeleteDataRequest(ids=[material_id]))
-    invalidate_materials_cache()
-    return response.request_id
+def delete_material(material_id: int) -> None:
+    with get_connection() as conn:
+        conn.execute("DELETE FROM materials WHERE id = ?", (material_id,))
 
 
 def upsert_material(
@@ -156,18 +103,13 @@ def upsert_material(
     url: str,
     material_type: str,
     theme_id: str,
-    image_url: str | None = None,
     title: str = "",
     body: str = "",
-) -> str:
-    record: dict = {
-        "url": url,
-        "type": material_type,
-        "theme_id": theme_id,
-    }
-    if image_url:
-        record["image"] = image_url
-    if title or body:
-        record["text"] = json.dumps({"title": title, "body": body}, ensure_ascii=False)
-    response = _collection_client.upsert(UpsertDataRequest(data=[record]))
-    return response.request_id
+) -> int:
+    with get_connection() as conn:
+        cur = conn.execute(
+            "INSERT INTO materials (url, type, theme_id, title, body, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (url, material_type, theme_id, title, body, int(time.time())),
+        )
+        return cur.lastrowid
