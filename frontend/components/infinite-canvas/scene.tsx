@@ -35,10 +35,35 @@ const PLANE_GEOMETRY = new THREE.PlaneGeometry(1, 1);
 // 悬浮感参数：图片尺寸约 12 到 20，起伏只占尺寸的百分之二左右
 const FLOAT_SPEED_MIN = 1.6; // 节奏，约 3 到 4 秒一个来回
 const FLOAT_SPEED_MAX = 2.2;
-const FLOAT_AMP_Y = 0.4; // 上下起伏
-const FLOAT_AMP_X = 0.2; // 左右漂移
-const FLOAT_TILT = 0.035; // 前后微倾，弧度
+const FLOAT_AMP_Y = 0; // 上下起伏，试验中关闭，原值 0.4
+const FLOAT_AMP_X = 0; // 左右漂移，试验中关闭，原值 0.2
+const FLOAT_TILT = (3 * Math.PI) / 180; // 前后微倾，最多 3 度
 const FLOAT_ROLL = 0.01; // 平面内微转，弧度
+
+// 圆角：参考 Apple 的连续曲率圆角（超椭圆），半径占图片短边的比例
+const CORNER_RADIUS = 0.06;
+const CORNER_SMOOTHNESS = 5.0; // 超椭圆指数，越大越接近普通圆角
+
+const ROUND_VERTEX_HEAD = "#include <common>\nvarying vec2 vRoundUv;";
+const ROUND_VERTEX_BODY = "#include <begin_vertex>\nvRoundUv = uv;";
+const ROUND_FRAGMENT_HEAD = `#include <common>
+varying vec2 vRoundUv;
+uniform float uAspect;
+uniform float uRadius;
+uniform float uSmoothness;`;
+const ROUND_FRAGMENT_BODY = `#include <dithering_fragment>
+{
+  vec2 size = vec2(uAspect, 1.0);
+  vec2 p = abs((vRoundUv - 0.5) * size);
+  float r = uRadius * min(uAspect, 1.0);
+  vec2 q = (p - (size * 0.5 - vec2(r))) / r;
+  if (q.x > 0.0 && q.y > 0.0) {
+    float d = pow(pow(q.x, uSmoothness) + pow(q.y, uSmoothness), 1.0 / uSmoothness);
+    float aa = fwidth(d);
+    gl_FragColor.a *= 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+    if (gl_FragColor.a < 0.001) discard;
+  }
+}`;
 
 const KEYBOARD_MAP = [
   { name: "forward", keys: ["w", "W", "ArrowUp"] },
@@ -211,6 +236,28 @@ function MediaPlane({
     return scale;
   }, [media.width, media.height, scale]);
 
+  const cornerUniforms = React.useMemo(
+    () => ({
+      uAspect: { value: media.width && media.height ? media.width / media.height : 1 },
+      uRadius: { value: CORNER_RADIUS },
+      uSmoothness: { value: CORNER_SMOOTHNESS },
+    }),
+    [media.width, media.height],
+  );
+
+  const handleBeforeCompile = React.useCallback(
+    (shader: THREE.WebGLProgramParametersWithUniforms) => {
+      Object.assign(shader.uniforms, cornerUniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", ROUND_VERTEX_HEAD)
+        .replace("#include <begin_vertex>", ROUND_VERTEX_BODY);
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", ROUND_FRAGMENT_HEAD)
+        .replace("#include <dithering_fragment>", ROUND_FRAGMENT_BODY);
+    },
+    [cornerUniforms],
+  );
+
   // Load texture with onLoad callback
   React.useEffect(() => {
     const state = localState.current;
@@ -266,7 +313,13 @@ function MediaPlane({
       onPointerOver={handlePointerOver}
       onPointerOut={handlePointerOut}
     >
-      <meshBasicMaterial ref={materialRef} transparent opacity={0} side={THREE.DoubleSide} />
+      <meshBasicMaterial
+        ref={materialRef}
+        transparent
+        opacity={0}
+        side={THREE.DoubleSide}
+        onBeforeCompile={handleBeforeCompile}
+      />
     </mesh>
   );
 }
