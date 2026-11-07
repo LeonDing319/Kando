@@ -39,6 +39,8 @@ const FLOAT_AMP_Y = 0; // 上下起伏，试验中关闭，原值 0.4
 const FLOAT_AMP_X = 0; // 左右漂移，试验中关闭，原值 0.2
 const FLOAT_TILT = (4.5 * Math.PI) / 180; // 前后微倾，最多 4.5 度
 const FLOAT_ROLL = (1 * Math.PI) / 180; // 平面内微转，最多 1 度
+const HOVER_SWAY_BOOST = 2.625; // 鼠标或手碰到图片时，晃动幅度放大的倍数
+const HOVER_SWAY_LERP = 0.08; // 放大和恢复的平滑程度，越小越慢
 
 // 圆角：参考 Apple 的连续曲率圆角（超椭圆），半径占图片短边的比例
 const CORNER_RADIUS = 0.14;
@@ -128,12 +130,16 @@ function MediaPlane({
     window.dispatchEvent(new CustomEvent('kando:material-open', { detail: media }));
   }, [media]);
 
+  const swayBoostRef = React.useRef(1);
+
   const handlePointerOver = React.useCallback((e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
+    e.object.userData.mouseHover = true;
     gl.domElement.style.cursor = 'pointer';
   }, [gl]);
 
-  const handlePointerOut = React.useCallback(() => {
+  const handlePointerOut = React.useCallback((e: ThreeEvent<PointerEvent>) => {
+    e.object.userData.mouseHover = false;
     gl.domElement.style.cursor = 'grab';
   }, [gl]);
 
@@ -219,10 +225,13 @@ function MediaPlane({
       position.y + Math.sin(t) * FLOAT_AMP_Y + Math.sin(t * 2.3) * FLOAT_AMP_Y * 0.25,
       position.z,
     );
+    const touched = mesh.userData.mouseHover === true || mesh.userData.handHover === true;
+    swayBoostRef.current = lerp(swayBoostRef.current, touched ? HOVER_SWAY_BOOST : 1, HOVER_SWAY_LERP);
+    const boost = swayBoostRef.current;
     mesh.rotation.set(
-      Math.sin(t * 0.8 + 1.3) * FLOAT_TILT,
-      Math.sin(t * 0.6 + 2.1) * FLOAT_TILT,
-      Math.sin(t * 0.9) * FLOAT_ROLL,
+      Math.sin(t * 0.8 + 1.3) * FLOAT_TILT * boost,
+      Math.sin(t * 0.6 + 2.1) * FLOAT_TILT * boost,
+      Math.sin(t * 0.9) * FLOAT_ROLL * boost,
     );
   });
 
@@ -469,6 +478,36 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
     };
     window.addEventListener("kando-hand-click", handler);
     return () => window.removeEventListener("kando-hand-click", handler);
+  }, [camera, scene]);
+
+  // 手碰到图片：按手掌位置做射线检测，给碰到的那张图打上标记，图片自己读标记放大晃动
+  React.useEffect(() => {
+    const raycaster = new THREE.Raycaster();
+    let touched: THREE.Object3D | null = null;
+    const setTouched = (obj: THREE.Object3D | null) => {
+      if (touched === obj) return;
+      if (touched) touched.userData.handHover = false;
+      if (obj) obj.userData.handHover = true;
+      touched = obj;
+    };
+    const handler = (e: Event) => {
+      const result = (e as CustomEvent<{ landmarks?: { x: number; y: number }[][] }>).detail;
+      const palm = result?.landmarks?.[0]?.[9];
+      if (!palm) {
+        setTouched(null);
+        return;
+      }
+      raycaster.setFromCamera(new THREE.Vector2(1 + palm.x * -2, 1 + palm.y * -2), camera);
+      const hit = raycaster
+        .intersectObjects(scene.children, true)
+        .find((h) => h.object.visible && (h.object.userData as { media?: MediaItem }).media);
+      setTouched(hit ? hit.object : null);
+    };
+    window.addEventListener("kando-hand", handler);
+    return () => {
+      window.removeEventListener("kando-hand", handler);
+      setTouched(null);
+    };
   }, [camera, scene]);
 
   React.useEffect(() => {
