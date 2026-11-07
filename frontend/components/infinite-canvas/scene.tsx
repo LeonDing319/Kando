@@ -37,8 +37,8 @@ const FLOAT_SPEED_MIN = 1.6; // 节奏，约 3 到 4 秒一个来回
 const FLOAT_SPEED_MAX = 2.2;
 const FLOAT_AMP_Y = 0; // 上下起伏，试验中关闭，原值 0.4
 const FLOAT_AMP_X = 0; // 左右漂移，试验中关闭，原值 0.2
-const FLOAT_TILT = (3 * Math.PI) / 180; // 前后微倾，最多 3 度
-const FLOAT_ROLL = 0.01; // 平面内微转，弧度
+const FLOAT_TILT = (4.5 * Math.PI) / 180; // 前后微倾，最多 4.5 度
+const FLOAT_ROLL = (1 * Math.PI) / 180; // 平面内微转，最多 1 度
 
 // 圆角：参考 Apple 的连续曲率圆角（超椭圆），半径占图片短边的比例
 const CORNER_RADIUS = 0.14;
