@@ -32,6 +32,14 @@ const ONBOARDING_ENTRANCE_WINDOW_MS = 1000;
 
 const PLANE_GEOMETRY = new THREE.PlaneGeometry(1, 1);
 
+// 悬浮感参数：图片尺寸约 12 到 20，起伏只占尺寸的百分之二左右
+const FLOAT_SPEED_MIN = 1.6; // 节奏，约 3 到 4 秒一个来回
+const FLOAT_SPEED_MAX = 2.2;
+const FLOAT_AMP_Y = 0.4; // 上下起伏
+const FLOAT_AMP_X = 0.2; // 左右漂移
+const FLOAT_TILT = 0.035; // 前后微倾，弧度
+const FLOAT_ROLL = 0.01; // 平面内微转，弧度
+
 const KEYBOARD_MAP = [
   { name: "forward", keys: ["w", "W", "ArrowUp"] },
   { name: "backward", keys: ["s", "S", "ArrowDown"] },
@@ -111,10 +119,13 @@ function MediaPlane({
       : -1;
   }
 
+  // 悬浮感：每张图各自的起伏节奏，叠加在原有飘动之上
+  const floatRef = React.useRef<{ phase: number; speed: number } | null>(null);
+
   const [texture, setTexture] = React.useState<THREE.Texture | null>(null);
   const [isReady, setIsReady] = React.useState(false);
 
-  useFrame(() => {
+  useFrame(({ clock }) => {
     const material = materialRef.current;
     const mesh = meshRef.current;
     const state = localState.current;
@@ -169,6 +180,25 @@ function MediaPlane({
     material.opacity = isFullyOpaque ? 1 : state.opacity;
     material.depthWrite = isFullyOpaque;
     mesh.visible = state.opacity > INVIS_THRESHOLD;
+
+    if (floatRef.current === null) {
+      floatRef.current = {
+        phase: Math.random() * Math.PI * 2,
+        speed: FLOAT_SPEED_MIN + Math.random() * (FLOAT_SPEED_MAX - FLOAT_SPEED_MIN),
+      };
+    }
+    const { phase, speed } = floatRef.current;
+    const t = clock.elapsedTime * speed + phase;
+    mesh.position.set(
+      position.x + Math.sin(t * 0.7) * FLOAT_AMP_X,
+      position.y + Math.sin(t) * FLOAT_AMP_Y + Math.sin(t * 2.3) * FLOAT_AMP_Y * 0.25,
+      position.z,
+    );
+    mesh.rotation.set(
+      Math.sin(t * 0.8 + 1.3) * FLOAT_TILT,
+      Math.sin(t * 0.6 + 2.1) * FLOAT_TILT,
+      Math.sin(t * 0.9) * FLOAT_ROLL,
+    );
   });
 
   // Calculate display scale from media dimensions (from manifest)
