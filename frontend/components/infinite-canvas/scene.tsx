@@ -40,6 +40,7 @@ const FLOAT_AMP_X = 0; // 左右漂移，试验中关闭，原值 0.2
 const FLOAT_TILT = (4.5 * Math.PI) / 180; // 前后微倾，最多 4.5 度
 const FLOAT_ROLL = (1 * Math.PI) / 180; // 平面内微转，最多 1 度
 const HOVER_SWAY_BOOST = 2.76; // 鼠标或手碰到图片时，晃动幅度放大的倍数
+const FROZEN_TOUCH_SWAY_BOOST = HOVER_SWAY_BOOST * 1.3; // 握拳冻结后被碰到的图，比平时触碰再大三成
 const HOVER_SWAY_LERP = 0.08; // 放大和恢复的平滑程度，越小越慢
 
 // 握拳冻结画布时，图片的晃动也一起停在当前姿态
@@ -154,7 +155,7 @@ function MediaPlane({
   }
 
   // 悬浮感：每张图各自的起伏节奏，叠加在原有飘动之上
-  const floatRef = React.useRef<{ phase: number; speed: number; time: number } | null>(null);
+  const floatRef = React.useRef<{ phase: number; speed: number; time: number; wokenInFreeze: boolean } | null>(null);
 
   const [texture, setTexture] = React.useState<THREE.Texture | null>(null);
   const [isReady, setIsReady] = React.useState(false);
@@ -220,9 +221,22 @@ function MediaPlane({
         phase: Math.random() * Math.PI * 2,
         speed: FLOAT_SPEED_MIN + Math.random() * (FLOAT_SPEED_MAX - FLOAT_SPEED_MIN),
         time: 0,
+        wokenInFreeze: false,
       };
     }
-    if (swayState.frozen) return;
+    // 冻结时：没被碰过的图停在原姿态；被手或鼠标碰到的图照样晃，离开后慢慢收回到静止
+    const touched = mesh.userData.mouseHover === true || mesh.userData.handHover === true;
+    const frozen = swayState.frozen;
+    if (frozen && touched) floatRef.current.wokenInFreeze = true;
+    if (!frozen) floatRef.current.wokenInFreeze = false;
+    if (frozen && !floatRef.current.wokenInFreeze) return;
+
+    const swayTarget = touched ? (frozen ? FROZEN_TOUCH_SWAY_BOOST : HOVER_SWAY_BOOST) : frozen ? 0 : 1;
+    swayBoostRef.current = lerp(swayBoostRef.current, swayTarget, HOVER_SWAY_LERP);
+    if (frozen && !touched && swayBoostRef.current < 0.02) {
+      swayBoostRef.current = 0;
+      floatRef.current.wokenInFreeze = false;
+    }
     floatRef.current.time += delta;
     const { phase, speed, time } = floatRef.current;
     const t = time * speed + phase;
@@ -231,8 +245,6 @@ function MediaPlane({
       position.y + Math.sin(t) * FLOAT_AMP_Y + Math.sin(t * 2.3) * FLOAT_AMP_Y * 0.25,
       position.z,
     );
-    const touched = mesh.userData.mouseHover === true || mesh.userData.handHover === true;
-    swayBoostRef.current = lerp(swayBoostRef.current, touched ? HOVER_SWAY_BOOST : 1, HOVER_SWAY_LERP);
     const boost = swayBoostRef.current;
     mesh.rotation.set(
       Math.sin(t * 0.8 + 1.3) * FLOAT_TILT * boost,
