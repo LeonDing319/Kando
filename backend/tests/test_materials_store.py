@@ -64,7 +64,7 @@ def test_update_and_delete_material(temp_db):
 
 def test_real_materials_csv_matches_image_folder():
     rows = list(csv.DictReader(open(db.MATERIALS_CSV, encoding="utf-8")))
-    assert len(rows) == 35
+    images_on_disk = {p.name for p in db.IMAGES_DIR.iterdir() if not p.name.startswith(".")}
+    assert {r["image"] for r in rows} == images_on_disk
     for r in rows:
-        assert (db.IMAGES_DIR / r["image"]).exists(), r["image"]
-        assert r["title"] and r["body"]
+        assert r["title"] and r["body"] and r["category"]

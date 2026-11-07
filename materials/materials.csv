@@ -1,36 +1,45 @@
-image,title,body
-animal_1.jpg,Duck Hour,"three ducks just floating around in water this clear. no plans, no notifications. honestly jealous"
-animal_2.jpg,Total Surrender,this panda simply gave up mid walk and lay face down on the ground. i have never related to anything more
-animal_3.jpg,Hanging By A Thread,folded over a wooden bar like a towel left out to dry. the little paws dangling are killing me
-animal_4.jpg,Nap Anywhere,"Found this panda asleep wrapped around a pole like it was the comfiest bed in the world. I keep coming back to how little it takes for an animal to feel at home. Meanwhile I need the right pillow, the right temperature, zero noise and still lie awake. Maybe the lesson is to want less."
-car_1.jpg,Silver Arrow,"black room, one car, perfect lighting. that's all you need"
-car_2.jpg,Side Profile,the side view of an F1 car is basically a drawing exercise. every curve is there because air told it to be
-car_3.jpg,Red Glow,"Concept cars are where designers stop pretending to be practical. This one looks like it was shaped by wind instead of by hand, all smooth surfaces and that low red glow behind it. Would love to know how many sketches it took to get here."
-car_4.jpg,Turntable Night,saw the launch shots and the car on a rotating stage under cold blue lights. felt less like a machine and more like a sculpture in a museum
-robot_1.jpg,Assembly Line Faces,"rows and rows of identical humanoid robots in a bright factory. slightly eerie, slightly beautiful. i can't decide which"
-robot_2.jpg,Who Builds The Body,"Read a report today on where the parts inside humanoid robots actually come from. The charts make it really clear how concentrated the supply chain is, especially for actuators and magnets. Changes how I think about the whole robot hype. The hardware story is a geography story."
-robot_3.webp,Almost Touching,the creation of adam but make it 2026. a little cliché but i still stop scrolling every time
-watercolor_1.jpg,Paris In Sepia,"the whole street melts into warm haze and the tower is barely there. watercolor can hold air, i don't know how else to say it"
-watercolor_2.jpg,Bar At Dusk,"Lanterns on, umbrellas out, people sitting under warm light while the street goes blue around them. I've been trying to paint glow like this for months and every time it turns muddy. Saving this to stare at the edges and figure out what he left white."
-watercolor_3.jpg,One Sail,one cream sail in a quiet harbor and a whole hill fading out behind it. calm
-watercolor_4.jpg,Rain And A Clock Tower,grey on grey on grey and somehow it never feels dull. the wet road is doing all the work
-watercolor_5.jpg,Weekend Sailing,"people stepping onto the boats in the morning, city in the mist behind them. makes me want a slow saturday"
-watercolor_6.jpg,Forest Of Masts,"So many masts and almost no detail anywhere. If you look closely each boat is just a few strokes, but from a step back it reads as a full busy harbor. I keep learning that leaving things out is the hardest part of painting."
-watercolor_7.jpg,Old Bridge,"stone arches, still river, a tower peeking over the trees. saved it for the light on the water"
-watercolor_8.jpg,Morning Harbor,"teal water, white boats, soft sky. one of those paintings you can almost hear"
-watercolor_9.jpg,Wet Boulevard,rainy evening in paris. half the painting is reflections and it still works
-watercolor_10.jpg,Corner Café,"Paris street corner, red and yellow awnings, crowds that are just dots and dashes of color. What gets me is how the buildings fade upward into the sky. He paints the bottom with energy and lets the top dissolve. Feels exactly like walking there and looking up."
-watercolor_11.jpg,Beach Walk,"big sky, tiny people. need to see the sea soon"
-art_1.webp,The Fighting Temeraire,"Turner, 1839. An old warship being towed away to be broken up while the sun sets behind it. A small dark steam tug pulling a pale ghost of a ship. It's about the end of an era, but he painted it as pure light. Stood in front of it for a long time."
-art_2.jpg,Under The Arch,old cathedral town painted in warm brown light. you can feel the stone holding the heat of the day
-art_3.jpg,Carnation Lily Lily Rose,"Sargent only painted this for a few minutes every evening when the light was exactly right. That patience is in every lantern. Two kids, a garden, dusk. Nothing happens and it's perfect."
-art_4.jpg,Winter Branches,an etching of bare trees. every line is a decision. no color and it still feels cold
-art_5.jpg,Faces In Clay,"a row of little ceramic heads, each with its own mood. one looks tired, one looks smug. spotted at a craft show and i keep thinking about them"
-space_1.jpg,Edge Of The Planet,sunrise over the curve of the earth. imagine standing there and seeing the whole thing at once
-space_2.jpg,Astronaut In Thread,"This astronaut piece looks like it's made of fabric and texture, almost woven. The visor reflection, the camera, the folds in the suit, all built up by hand. Space is usually shown as clean and digital, so seeing it this tactile and handmade feels kind of tender."
-cloud_1.jpg,Above The Clouds,took this from the plane window. a soft floor you can never walk on
-cloud_2.jpg,Cloud Tower,one massive cloud against a dark blue sky. looks solid enough to climb
-warship_1.jpg,Storm Coming,"grey ship, heavy sky. honestly the clouds are the real subject here"
-person_1.jpg,Morning Prayer,"A figure in white standing alone on a misty hill covered in tea bushes, hands together. The fog makes everything feel suspended. I don't know the story behind this photo but it feels very quiet and very private, like I wasn't supposed to see it."
-football_1.jpg,Lifted By The Crowd,he holds the shirt up and the whole stand reaches for him. that's what a stadium is for
-architecture_1.jpg,School After Rain,"CSM at night after the rain. windows glowing, wet ground, people heading home. this building has seen me tired a lot"
+image,title,body,category
+"Carnation, Lily, Lily, Rose.png","Carnation, Lily, Lily, Rose","Sargent only painted this for a few minutes each evening, when the light was exactly right. Took him two summers. You can feel that patience in every lantern.",painting
+Girl with a Pearl Earring.png,Girl with a Pearl Earring,nobody knows who she is. that's probably why i can't stop looking,painting
+Isle of the Dead.png,Isle of the Dead,"Böcklin painted five versions of this island. Cypress trees, a white figure, a boat that only goes one way. Rachmaninoff wrote a whole symphonic poem after seeing it.",painting
+Keelmen Heaving in Coals by Moonlight.png,Keelmen by Moonlight,"Turner, 1835. Workers loading coal at night and somehow he turns it into pure moonlight. Industry painted like a dream.",painting
+Mona Lisa.png,Mona Lisa,"saw it in person once. tiny, behind thick glass, a hundred phones in front of it. still worth it",painting
+The Birth of Venus.png,The Birth of Venus,"Botticelli, Uffizi. Everything floats. The wind, the shell, the hair. It doesn't feel painted, it feels blown into place.",painting
+The Creation of Adam.png,The Creation of Adam,"the gap between the two fingers is the whole point. almost touching, never touching",painting
+The Fighting Temeraire.png,The Fighting Temeraire,"An old warship being towed away to be broken up, a small black steam tug in front, the sun going down behind. Turner painted the end of an era as light.",painting
+The Great Wave off Kanagawa.png,The Great Wave,"Hokusai made this as a woodblock print, meant to be cheap and everywhere. Look for Mount Fuji, tiny in the middle. The wave is the giant, the mountain is the detail.",painting
+The Isle of Life.png,The Isle of Life,"Böcklin's answer to his own Isle of the Dead. Same idea, an island in calm water, but full of swans, flowers and people. Same painter, opposite mood.",painting
+The Starry Night.png,The Starry Night,painted from a window in an asylum in 1889. he thought it was a failure,painting
+Water Lilies.png,Water Lilies,"Monet painted his pond at Giverny around 250 times. No horizon, no sky, just water and reflection. Spent the last decades of his life on one garden.",painting
+2001 A Space Odyssey 1.png,2001: HAL's Red Light,"Dave's face inside the helmet, lit red by HAL. The calmest, scariest AI ever put on screen. 1968 and it still holds up.",movie
+Arrival 1.png,Arrival: The Heptapods,"the circles are words, and every sentence is written all at once, beginning and end together. learning their language changes how you see time",movie
+Blade Runner 2049 1.png,Blade Runner 2049: Orange Las Vegas,K walking into a dead city drowned in orange dust. Deakins lit this whole sequence like a fever.,movie
+Blade Runner 2049 2.png,Blade Runner 2049: Spinner at Night,"blue rain, a flying car, one man alone. every frame of this film is a wallpaper",movie
+Blade Runner 2049 3.png,Blade Runner 2049: K and Joi,Is she real if she only exists for him? The film never answers. That's the part that stayed with me.,movie
+Blade Runner 2049 4.png,Blade Runner 2049: Giant Joi,a giant pink hologram leaning down to talk to him. the loneliest scene in the movie,movie
+F1 The Movie 1.png,F1: Sonny Hayes,"Brad Pitt as an old driver getting one more chance. Pure dad energy, and it works.",movie
+F1 The Movie 2.png,F1: Back on the Grid,"they shot it at real Grand Prix weekends, with cameras built into real cars. you can tell",movie
+Her 1.png,Her: Theodore and Samantha,A man falls in love with his operating system. In 2013 it felt like science fiction. Now it feels like a product roadmap.,movie
+Interstellar 1.png,Interstellar: Through the Wormhole,the wormhole looks like that because physicists actually ran the math for it,movie
+Interstellar 2.png,Interstellar: The Endurance,"A ring of modules spinning in the dark. Docking scene, Hans Zimmer organ, heart rate through the roof.",movie
+Interstellar 3.png,Interstellar: Cooper and Brand,two people deciding which planet humanity gets. no pressure,movie
+Interstellar 4.png,Interstellar: 23 Years of Messages,One hour on that planet cost him 23 years. He watches his kids grow up on a screen in a few minutes. I cried every single time.,movie
+Interstellar 5.png,Interstellar: The Cornfield,"dust, corn, and a family that doesn't know what's coming. the quiet before the whole universe",movie
+Oppenheimer 1.png,Oppenheimer,"The hat, the stare. A man who knew exactly what he had built. Nolan shot the whole thing on IMAX film, even the black and white parts.",movie
+The Odyssey 1.png,The Odyssey,Nolan doing Homer. a helmet made of bone and an army in blue smoke,movie
+The Odyssey 2.png,The Odyssey: Into Battle,"A red crest charging through the blue. The oldest story in the West, finally at IMAX scale.",movie
+AlphaGo vs Lee Sedol.png,AlphaGo vs Lee Sedol,"Seoul, March 2016. Move 37 in game two looked like a mistake to every expert in the room. It wasn't. AlphaGo won 4 to 1, and Lee's move 78 in game four is still called the divine move.",milestone
+Attention Is All You Need.png,Attention Is All You Need,"eight people at Google, 2017, one paper. every model you use today traces back to this",milestone
+iPhone Launch 2007.png,The First iPhone,"January 2007. An iPod, a phone, and an internet communicator. Then he said they're not three devices, they're one. The room lost it.",milestone
+Messi World Cup 2022.png,Messi Lifts the World Cup,"Qatar, December 2022, after the best final ever played. The last trophy he didn't have. Watched it at 2am and screamed.",milestone
+Tesla Showcase.png,Tesla Showcase,"the whole lineup on stage, smoke, lights, and something flying overhead. Tesla events always feel like a sci fi movie premiere",milestone
+Transformer Architecture.png,Inside a Transformer,"Someone built a 3D walkthrough of a language model, layer by layer. Seeing attention as actual connections instead of equations finally made it click for me.",milestone
+Andrej Karpathy.png,Andrej Karpathy,"Studied under Fei Fei Li, built Tesla's Autopilot vision team, was there at the start of OpenAI. Taught half the internet neural networks for free on YouTube. Also the guy who named vibe coding.",people
+Claude Shannon.png,Claude Shannon,"invented information theory in 1948, basically gave us the bit. also rode a unicycle through the halls of Bell Labs while juggling",people
+Demis Hassabis.png,Demis Hassabis,"Chess prodigy, video game designer, neuroscientist, then DeepMind. AlphaGo, then AlphaFold, then a Nobel Prize in Chemistry in 2024. Has been working toward one goal since he was a kid.",people
+Fei Fei Li.png,Fei Fei Li,"Built ImageNet when almost nobody believed data mattered that much. It's the dataset that kicked off the deep learning era. Now working on spatial intelligence, teaching AI to understand the 3D world.",people
+Geoffrey Hinton.png,Geoffrey Hinton,kept believing in neural networks through decades when nobody else did. won the Nobel Prize in Physics in 2024. then left Google so he could talk freely about the risks,people
+Ilya Sutskever.png,Ilya Sutskever,"Coauthor of AlexNet, cofounder and chief scientist of OpenAI. Left in 2024 to start Safe Superintelligence. Says very little in public, which makes every interview feel like an event.",people
+Lionel Messi.png,Lionel Messi,eight Ballon d'Ors. the crowd lifting him up says more than the number,people
+Yann LeCun.png,Yann LeCun,"Invented convolutional networks in the late 80s, and in the 90s his networks were already reading handwritten checks for banks. Turing Award 2018. Loudly convinced that language models alone won't get us to real intelligence.",people
+Yoshua Bengio.png,Yoshua Bengio,"one of the three godfathers of deep learning, the most cited computer scientist alive. now spends most of his time on AI safety",people
