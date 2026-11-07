@@ -30,5 +30,5 @@ export type PlaneData = {
   id: string;
   position: THREE.Vector3;
   scale: THREE.Vector3;
-  mediaIndex: number;
+  slot: number;
 };

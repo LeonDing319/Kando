@@ -25,7 +25,7 @@ import {
 import styles from "./style.module.css";
 import { getTexture } from "./texture-manager";
 import type { ChunkData, InfiniteCanvasProps, MediaItem, PlaneData } from "./types";
-import { generateChunkPlanesCached, getChunkUpdateThrottleMs, shouldThrottleUpdate } from "./utils";
+import { generateChunkPlanesCached, getChunkUpdateThrottleMs, pickMediaIndex, shouldThrottleUpdate } from "./utils";
 import { getPhaseTwoStart, isOnboardingActive } from "./onboarding-flag";
 
 const ONBOARDING_ENTRANCE_WINDOW_MS = 1000;
@@ -366,7 +366,7 @@ function Chunk({
   return (
     <group>
       {planes.map((plane) => {
-        const mediaItem = media[plane.mediaIndex % media.length];
+        const mediaItem = media[pickMediaIndex(cx, cy, cz, plane.slot, media.length)];
 
         if (!mediaItem) {
           return null;
