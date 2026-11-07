@@ -39,8 +39,11 @@ const FLOAT_AMP_Y = 0; // 上下起伏，试验中关闭，原值 0.4
 const FLOAT_AMP_X = 0; // 左右漂移，试验中关闭，原值 0.2
 const FLOAT_TILT = (4.5 * Math.PI) / 180; // 前后微倾，最多 4.5 度
 const FLOAT_ROLL = (1 * Math.PI) / 180; // 平面内微转，最多 1 度
-const HOVER_SWAY_BOOST = 2.625; // 鼠标或手碰到图片时，晃动幅度放大的倍数
+const HOVER_SWAY_BOOST = 2.76; // 鼠标或手碰到图片时，晃动幅度放大的倍数
 const HOVER_SWAY_LERP = 0.08; // 放大和恢复的平滑程度，越小越慢
+
+// 握拳冻结画布时，图片的晃动也一起停在当前姿态
+const swayState = { frozen: false };
 
 // 圆角：参考 Apple 的连续曲率圆角（超椭圆），半径占图片短边的比例
 const CORNER_RADIUS = 0.14;
@@ -151,12 +154,12 @@ function MediaPlane({
   }
 
   // 悬浮感：每张图各自的起伏节奏，叠加在原有飘动之上
-  const floatRef = React.useRef<{ phase: number; speed: number } | null>(null);
+  const floatRef = React.useRef<{ phase: number; speed: number; time: number } | null>(null);
 
   const [texture, setTexture] = React.useState<THREE.Texture | null>(null);
   const [isReady, setIsReady] = React.useState(false);
 
-  useFrame(({ clock }) => {
+  useFrame((_, delta) => {
     const material = materialRef.current;
     const mesh = meshRef.current;
     const state = localState.current;
@@ -216,10 +219,13 @@ function MediaPlane({
       floatRef.current = {
         phase: Math.random() * Math.PI * 2,
         speed: FLOAT_SPEED_MIN + Math.random() * (FLOAT_SPEED_MAX - FLOAT_SPEED_MIN),
+        time: 0,
       };
     }
-    const { phase, speed } = floatRef.current;
-    const t = clock.elapsedTime * speed + phase;
+    if (swayState.frozen) return;
+    floatRef.current.time += delta;
+    const { phase, speed, time } = floatRef.current;
+    const t = time * speed + phase;
     mesh.position.set(
       position.x + Math.sin(t * 0.7) * FLOAT_AMP_X,
       position.y + Math.sin(t) * FLOAT_AMP_Y + Math.sin(t * 2.3) * FLOAT_AMP_Y * 0.25,
@@ -454,6 +460,7 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<{ frozen: boolean }>).detail;
       frozenRef.current = !!detail?.frozen;
+      swayState.frozen = frozenRef.current;
     };
     window.addEventListener("kando-canvas-freeze", handler);
     return () => window.removeEventListener("kando-canvas-freeze", handler);
