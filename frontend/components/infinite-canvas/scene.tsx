@@ -41,7 +41,7 @@ const FLOAT_TILT = (3 * Math.PI) / 180; // 前后微倾，最多 3 度
 const FLOAT_ROLL = 0.01; // 平面内微转，弧度
 
 // 圆角：参考 Apple 的连续曲率圆角（超椭圆），半径占图片短边的比例
-const CORNER_RADIUS = 0.06;
+const CORNER_RADIUS = 0.08;
 const CORNER_SMOOTHNESS = 5.0; // 超椭圆指数，越大越接近普通圆角
 
 const ROUND_VERTEX_HEAD = "#include <common>\nvarying vec2 vRoundUv;";
