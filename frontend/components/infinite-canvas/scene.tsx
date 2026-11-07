@@ -40,8 +40,9 @@ const FLOAT_AMP_X = 0; // 左右漂移，试验中关闭，原值 0.2
 const FLOAT_TILT = (4.5 * Math.PI) / 180; // 前后微倾，最多 4.5 度
 const FLOAT_ROLL = (1 * Math.PI) / 180; // 平面内微转，最多 1 度
 const HOVER_SWAY_BOOST = 2.76; // 鼠标或手碰到图片时，晃动幅度放大的倍数
-const FROZEN_TOUCH_SWAY_BOOST = HOVER_SWAY_BOOST * 1.3; // 握拳冻结后被碰到的图，比平时触碰再大三成
-const HOVER_SWAY_LERP = 0.08; // 放大和恢复的平滑程度，越小越慢
+const FROZEN_TOUCH_SWAY_BOOST = HOVER_SWAY_BOOST * 1.3 * 1.3; // 握拳冻结后被碰到的图，在平时触碰基础上两次各加三成
+const SWAY_ATTACK_SECONDS = 0.2; // 碰到时幅度变大的快慢
+const SWAY_RELEASE_SECONDS = 0.3; // 离开后余波衰减的快慢，约 1.5 秒基本收住
 
 // 握拳冻结画布时，图片的晃动也一起停在当前姿态
 const swayState = { frozen: false };
@@ -232,8 +233,9 @@ function MediaPlane({
     if (frozen && !floatRef.current.wokenInFreeze) return;
 
     const swayTarget = touched ? (frozen ? FROZEN_TOUCH_SWAY_BOOST : HOVER_SWAY_BOOST) : frozen ? 0 : 1;
-    swayBoostRef.current = lerp(swayBoostRef.current, swayTarget, HOVER_SWAY_LERP);
-    if (frozen && !touched && swayBoostRef.current < 0.02) {
+    const swayTau = swayTarget > swayBoostRef.current ? SWAY_ATTACK_SECONDS : SWAY_RELEASE_SECONDS;
+    swayBoostRef.current += (swayTarget - swayBoostRef.current) * (1 - Math.exp(-delta / swayTau));
+    if (frozen && !touched && swayBoostRef.current < 0.03) {
       swayBoostRef.current = 0;
       floatRef.current.wokenInFreeze = false;
     }
