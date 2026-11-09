@@ -4,3 +4,4 @@ specs/
 Image/
 .DS_Store
 materials/incoming/
+experiments/cache/
