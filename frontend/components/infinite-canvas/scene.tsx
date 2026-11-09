@@ -23,7 +23,7 @@ import {
   VELOCITY_LERP,
 } from "./constants";
 import styles from "./style.module.css";
-import { getTexture } from "./texture-manager";
+import { getLoadedTexture, getTexture } from "./texture-manager";
 import type { ChunkData, InfiniteCanvasProps, MediaItem, PlaneData } from "./types";
 import { generateChunkPlanesCached, getChunkUpdateThrottleMs, pickMediaIndex, shouldThrottleUpdate } from "./utils";
 import { getPhaseTwoStart, isOnboardingActive } from "./onboarding-flag";
@@ -127,7 +127,7 @@ function MediaPlane({
 }) {
   const meshRef = React.useRef<THREE.Mesh>(null);
   const materialRef = React.useRef<THREE.MeshBasicMaterial>(null);
-  const localState = React.useRef({ opacity: 0, frame: 0, ready: false });
+  const localState = React.useRef({ opacity: 0, frame: 0 });
   const { gl } = useThree();
 
   const handleClick = React.useCallback((e: ThreeEvent<MouseEvent>) => {
@@ -158,8 +158,9 @@ function MediaPlane({
   // 悬浮感：每张图各自的起伏节奏，叠加在原有飘动之上
   const floatRef = React.useRef<{ phase: number; speed: number; time: number; wokenInFreeze: boolean } | null>(null);
 
-  const [texture, setTexture] = React.useState<THREE.Texture | null>(null);
-  const [isReady, setIsReady] = React.useState(false);
+  // 贴图已在缓存里加载完就当场可用，否则等加载回调把它存进来
+  const [loaded, setLoaded] = React.useState<{ url: string; texture: THREE.Texture } | null>(null);
+  const texture = getLoadedTexture(media.url) ?? (loaded?.url === media.url ? loaded.texture : null);
 
   useFrame((_, delta) => {
     const material = materialRef.current;
@@ -288,36 +289,37 @@ function MediaPlane({
     [cornerUniforms],
   );
 
-  // Load texture with onLoad callback
+  // 换图时先藏起来重新淡入；贴图还没加载完就登记回调，加载完再显示
   React.useEffect(() => {
-    const state = localState.current;
-    state.ready = false;
-    state.opacity = 0;
-    setIsReady(false);
+    localState.current.opacity = 0;
 
     const material = materialRef.current;
-
     if (material) {
       material.opacity = 0;
       material.depthWrite = false;
       material.map = null;
     }
 
-    const tex = getTexture(media, () => {
-      state.ready = true;
-      setIsReady(true);
-    });
+    if (getLoadedTexture(media.url)) {
+      return;
+    }
 
-    setTexture(tex);
+    let alive = true;
+    getTexture(media, (tex) => {
+      if (alive) setLoaded({ url: media.url, texture: tex });
+    });
+    return () => {
+      alive = false;
+    };
   }, [media]);
 
-  // Apply texture when ready
+  // 贴图可用后挂到材质上
   React.useEffect(() => {
     const material = materialRef.current;
     const mesh = meshRef.current;
     const state = localState.current;
 
-    if (!material || !mesh || !texture || !isReady || !state.ready) {
+    if (!material || !mesh || !texture) {
       return;
     }
 
@@ -325,9 +327,9 @@ function MediaPlane({
     material.opacity = state.opacity;
     material.depthWrite = state.opacity >= 1;
     mesh.scale.copy(displayScale);
-  }, [displayScale, texture, isReady]);
+  }, [displayScale, texture]);
 
-  if (!texture || !isReady) {
+  if (!texture) {
     return null;
   }
 

@@ -5,9 +5,15 @@ const textureCache = new Map<string, THREE.Texture>();
 const loadCallbacks = new Map<string, Set<(tex: THREE.Texture) => void>>();
 const loader = new THREE.TextureLoader();
 
-const isTextureLoaded = (tex: THREE.Texture): boolean => {
+export const isTextureLoaded = (tex: THREE.Texture): boolean => {
   const img = tex.image as HTMLImageElement | undefined;
   return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0;
+};
+
+// 只查缓存，不触发下载：已经加载完的贴图直接返回，否则返回 null
+export const getLoadedTexture = (url: string): THREE.Texture | null => {
+  const tex = textureCache.get(url);
+  return tex && isTextureLoaded(tex) ? tex : null;
 };
 
 export const getTexture = (item: MediaItem, onLoad?: (texture: THREE.Texture) => void): THREE.Texture => {
