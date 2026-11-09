@@ -34,7 +34,7 @@ CONFIGS = [
     ("图七文三，只用标题", 0.7, "title"),
     ("纯文字（参考）", 0.0, "full"),
 ]
-THRESHOLDS = np.round(np.arange(0.30, 0.96, 0.01), 2)
+THRESHOLDS = np.round(np.arange(0.10, 0.96, 0.01), 2)
 SHUFFLES = 30  # 入库顺序会影响结果，随机打乱 30 次取平均
 
 
@@ -50,6 +50,45 @@ def embed_all(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
     if cache.exists():
         return dict(np.load(cache))
 
+    if "siglip" in model_name.lower():
+        vectors = embed_siglip(model_name, rows)
+    else:
+        vectors = embed_sentence_transformers(model_name, rows)
+
+    CACHE_DIR.mkdir(exist_ok=True)
+    np.savez(cache, **vectors)
+    return vectors
+
+
+def embed_sentence_transformers(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
+    """EmbeddingGemma 2 和 Qwen3 VL Embedding 都能用 sentence transformers 直接读图片和文字。
+    统一用默认设置，不加任务指令，保证跟 SigLIP 2 比的是模型本身。"""
+    from sentence_transformers import SentenceTransformer
+
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    # Gemma 用半精度 float16 会算出空值，统一用 bfloat16
+    model = SentenceTransformer(
+        model_name, device=device, trust_remote_code=True,
+        model_kwargs={"dtype": torch.bfloat16},
+    )
+
+    def load(r: dict) -> Image.Image:
+        # 大模型按原图分辨率切块，原图太大会占满内存，统一缩到长边 1024
+        img = Image.open(IMAGES_DIR / r["image"]).convert("RGB")
+        img.thumbnail((1024, 1024))
+        return img
+
+    def encode(items: list) -> np.ndarray:
+        return np.asarray(model.encode(items, batch_size=4, normalize_embeddings=True), dtype=np.float32)
+
+    return {
+        "image": encode([load(r) for r in rows]),
+        "full": encode([f"{r['title']}. {r['body']}" for r in rows]),
+        "title": encode([r["title"] for r in rows]),
+    }
+
+
+def embed_siglip(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     model = AutoModel.from_pretrained(model_name).to(device).eval()
     processor = AutoProcessor.from_pretrained(model_name)
@@ -76,8 +115,6 @@ def embed_all(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
         full_vec = embed_texts([f"{r['title']}. {r['body']}" for r in rows])
         title_vec = embed_texts([r["title"] for r in rows])
 
-    CACHE_DIR.mkdir(exist_ok=True)
-    np.savez(cache, image=img_vec, full=full_vec, title=title_vec)
     return {"image": img_vec, "full": full_vec, "title": title_vec}
 
 
