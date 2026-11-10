@@ -636,39 +636,32 @@ a {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.themes_card_image_one {
-  display: block;
+.themes_card_image_1,
+.themes_card_image_2,
+.themes_card_image_4,
+.themes_card_image_6 {
+  display: grid;
+  gap: 2px;
 }
 
-.themes_card_image_two {
-  display: grid;
+.themes_card_image_2 {
   grid-template-columns: 1fr 1fr;
-  gap: 2px;
 }
 
-.themes_card_image_three {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 2px;
-}
-
-.themes_card_image_three_right {
-  display: grid;
-  grid-template-rows: 1fr 1fr;
-  gap: 2px;
-  overflow: hidden;
-}
-
-.themes_card_image_four {
-  display: grid;
+.themes_card_image_4 {
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
-  gap: 2px;
 }
 
-.themes_card_image_grid {
-  display: grid;
-  gap: 2px;
+/* 三乘三的格子，第一张横竖各占两格，剩下 5 张自动填进右边一列和最下一行 */
+.themes_card_image_6 {
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+}
+
+.themes_card_image_6 .themes_card_image_tile:first-child {
+  grid-column: span 2;
+  grid-row: span 2;
 }
 
 .themes_card_image_tile {

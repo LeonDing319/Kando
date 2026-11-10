@@ -27,6 +27,9 @@ function formatDate(ts: number): string {
   return `${y} / ${m} / ${day}`
 }
 
+// 卡片封面排版，按图片数往下取最近的版式：
+// 6 张及以上：一张大图占左上角，另外 5 张小图排在它右边和下面，多出来的在最后一张角上标 +N
+// 4 到 5 张：四宫格；2 到 3 张：并排两张；1 张：只放这一张
 function CardImage({ materials }: { materials: Material[] }) {
   const previews = materials
     .map((m) => m.preview_url)
@@ -35,70 +38,22 @@ function CardImage({ materials }: { materials: Material[] }) {
   if (previews.length === 0) {
     return <div className="themes_card_image themes_card_image_empty" />
   }
-  if (previews.length === 1) {
-    return (
-      <div className="themes_card_image themes_card_image_one">
-        <img src={previews[0]} alt="" />
-      </div>
-    )
-  }
-  if (previews.length === 2) {
-    return (
-      <div className="themes_card_image themes_card_image_two">
-        {previews.map((url, i) => (
-          <img key={i} src={url} alt="" />
-        ))}
-      </div>
-    )
-  }
-  if (previews.length === 3) {
-    return (
-      <div className="themes_card_image themes_card_image_three">
-        <img src={previews[0]} alt="" />
-        <div className="themes_card_image_three_right">
-          <img src={previews[1]} alt="" />
-          <img src={previews[2]} alt="" />
-        </div>
-      </div>
-    )
-  }
-  if (previews.length === 4) {
-    return (
-      <div className="themes_card_image themes_card_image_four">
-        {previews.map((url, i) => (
-          <img key={i} src={url} alt="" />
-        ))}
-      </div>
-    )
-  }
 
-  const layout =
-    previews.length >= 9
-      ? { count: 9, cols: 3, rows: 3 }
-      : previews.length >= 6
-        ? { count: 6, cols: 3, rows: 2 }
-        : { count: 4, cols: 2, rows: 2 }
-  const show = previews.slice(0, layout.count)
-  const overflow = previews.length - layout.count
+  const count =
+    previews.length >= 6 ? 6 : previews.length >= 4 ? 4 : previews.length >= 2 ? 2 : 1
+  const show = previews.slice(0, count)
+  const overflow = previews.length - count
+
   return (
-    <div
-      className="themes_card_image themes_card_image_grid"
-      style={{
-        gridTemplateColumns: `repeat(${layout.cols}, 1fr)`,
-        gridTemplateRows: `repeat(${layout.rows}, 1fr)`,
-      }}
-    >
-      {show.map((url, i) => {
-        const isLast = i === layout.count - 1 && overflow > 0
-        return (
-          <div key={i} className="themes_card_image_tile">
-            <img src={url} alt="" />
-            {isLast && (
-              <span className="themes_card_image_more">+{overflow}</span>
-            )}
-          </div>
-        )
-      })}
+    <div className={`themes_card_image themes_card_image_${count}`}>
+      {show.map((url, i) => (
+        <div key={i} className="themes_card_image_tile">
+          <img src={url} alt="" />
+          {count === 6 && i === 5 && overflow > 0 && (
+            <span className="themes_card_image_more">+{overflow}</span>
+          )}
+        </div>
+      ))}
     </div>
   )
 }
