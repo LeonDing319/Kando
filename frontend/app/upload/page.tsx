@@ -234,7 +234,7 @@ export default function UploadPage() {
         >
           {success ? (
             <>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#4ade80', fontSize: 13, fontWeight: 600, padding: '6px 12px', borderRadius: 999, background: 'rgba(8, 12, 30, 0.55)', border: '1px solid rgba(74, 222, 128, 0.45)' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#aaffc8', fontSize: 13, fontWeight: 400, textShadow: '0 0 8px rgba(170, 255, 200, 0.4)' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
