@@ -60,7 +60,7 @@ export default function MaterialDetail() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') handleClose()
     }
-    // double-pinch in fluid mode goes back to mindspace
+    // a pinch in fluid mode goes back to mindspace
     const onBack = () => handleClose()
     window.addEventListener('keydown', onKey)
     window.addEventListener('kando-hand-back', onBack)

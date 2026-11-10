@@ -271,7 +271,7 @@ const overlayStyle: CSSProperties = {
 
 // Reticle at the ripple center: a fixed dot plus a thin outer ring.
 // The ring contracts while the thumb and index finger are pinched.
-const RETICLE_RING = 34
+const RETICLE_RING = 46
 const RETICLE_DOT = 6
 const RETICLE_PINCH_SCALE = 0.6
 const RETICLE_SMOOTH = 0.35

@@ -16,11 +16,7 @@ const STABILIZE_STD = 0.005
 const TOGGLE_DEBOUNCE_MS = 600
 const FIST_FOLD_COUNT = 3
 const PINCH_RATIO = 0.45
-// While an image is open, the only gesture is double-pinch to exit, so the
-// pinch test is looser there: fingers may stay a bit further apart.
-const BACK_PINCH_RATIO = 0.55
 const CLICK_DEBOUNCE_MS = 500
-const DOUBLE_PINCH_MS = 700
 
 // A finger is "folded" when its tip is closer to the wrist than its PIP joint.
 // Fist when at least FIST_FOLD_COUNT of the four non-thumb fingers are folded.
@@ -96,12 +92,13 @@ function drawResult(result: HandLandmarkerResult, canvas: HTMLCanvasElement | nu
 
 const wrapStyle: CSSProperties = {
   position: 'fixed',
-  right: 12,
+  left: '50%',
   bottom: 12,
+  transform: 'translateX(-50%)',
   zIndex: 30,
   display: 'flex',
   flexDirection: 'column',
-  alignItems: 'flex-end',
+  alignItems: 'center',
   gap: 8,
 }
 
@@ -158,7 +155,6 @@ export default function HandTracker() {
     let lastToggleTs = 0
     let wasPinch = false
     let lastClickTs = 0
-    let lastPinchTs = 0
     let detailOpen = false
 
     const onDetailToggle = (e: Event) => {
@@ -198,7 +194,7 @@ export default function HandTracker() {
             const hand = result.landmarks[0]
 
             // Fist toggles navigate/fluid mode — but is fully disabled while an
-            // image is open. Then the only active gesture is double-pinch to exit.
+            // image is open. Then the only active gesture is a pinch to exit.
             const fist = isFist(hand)
             if (!detailOpen && fist && !wasFist && ts - lastToggleTs > TOGGLE_DEBOUNCE_MS) {
               mode = mode === 'fluid' ? 'navigate' : 'fluid'
@@ -223,28 +219,22 @@ export default function HandTracker() {
               const span = Math.sqrt((wrist.x - palm.x) ** 2 + (wrist.y - palm.y) ** 2)
               // A real pinch keeps the middle finger extended; a fist curls it in.
               // Require both (not a fist AND middle extended) so a fist never reads as a pinch.
-              // With an image open the fist toggle is off, so drop the middle finger
-              // check and use the looser ratio: people often curl it on a quick double pinch.
               const midTip = (hand[12].x - wrist.x) ** 2 + (hand[12].y - wrist.y) ** 2
               const midPip = (hand[10].x - wrist.x) ** 2 + (hand[10].y - wrist.y) ** 2
               const midExtended = midTip > midPip
-              const pinch = detailOpen
-                ? !fist && span > 0 && pinchDist < span * BACK_PINCH_RATIO
-                : !fist && midExtended && span > 0 && pinchDist < span * PINCH_RATIO
+              const pinch = !fist && midExtended && span > 0 && pinchDist < span * PINCH_RATIO
               if (pinch !== wasPinch) {
                 // drives the reticle: outer ring contracts while pinched
                 window.dispatchEvent(new CustomEvent('kando-hand-pinch', { detail: { down: pinch } }))
               }
-              if (pinch && !wasPinch) {
+              // The debounce also keeps the pinch that opened an image from
+              // immediately closing it again.
+              if (pinch && !wasPinch && ts - lastClickTs > CLICK_DEBOUNCE_MS) {
                 if (detailOpen) {
-                  // image open: pinch twice quickly = go back to mindspace
-                  if (lastPinchTs > 0 && ts - lastPinchTs < DOUBLE_PINCH_MS) {
-                    window.dispatchEvent(new CustomEvent('kando-hand-back'))
-                    lastPinchTs = 0
-                  } else {
-                    lastPinchTs = ts
-                  }
-                } else if (ts - lastClickTs > CLICK_DEBOUNCE_MS) {
+                  // image open: single pinch = go back to mindspace
+                  window.dispatchEvent(new CustomEvent('kando-hand-back'))
+                  lastClickTs = ts
+                } else {
                   // mindspace: single pinch = click at the cursor (fluid position)
                   const ndcX = 1 + palm.x * (-2)
                   const ndcY = 1 + palm.y * (-2)
