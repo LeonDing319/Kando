@@ -6,6 +6,5 @@ venv/
 .env
 .env.local
 .DS_Store
-*.db
-*.db.bak.*
+data/
 .pytest_cache/

@@ -10,7 +10,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent / "kando.db"
+DB_PATH = Path(__file__).parent / "data" / "kando.db"
 MATERIALS_DIR = Path(__file__).resolve().parent.parent / "materials"
 IMAGES_DIR = MATERIALS_DIR / "images"
 MATERIALS_CSV = MATERIALS_DIR / "materials.csv"
