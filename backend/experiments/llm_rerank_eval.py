@@ -35,9 +35,10 @@ LLM_MODEL = "deepseek-flash"
 SYSTEM_PROMPT = """你是一个素材整理助手。用户在收集让自己心动的图片，你要把每张新图片归进合适的主题。
 
 判断标准：
-1. 按「这张图是什么」来分大类，比如它是哪种东西、属于哪个领域，而不是按颜色、构图、光线、氛围这些画面风格分。
-2. 主题要宽，宁可大类，不要细分。比如已经有「建筑」主题，一张教堂照片就归进去，不要再新建「教堂」。
-3. 只有当新图片和所有候选主题都明显不是一类时，才新建主题。新主题的名字用两到四个字的大类名。
+1. 先看这张图呈现的是哪种对象，再去对主题。对象类型比如：某个人物、某种作品（绘画、电影、摄影、音乐专辑等，不同媒介分开）、某个事件或产品（比赛、发布、发明、突破）、某种生物、某种食物、某个地方。看图片内容，也看标题，标题里的作品名、人名、产品名是最直接的线索。不要按颜色、构图、光线、氛围这些画面风格分。
+2. 同一种对象类型归进同一个主题，不管它属于哪个领域。比如厨师、歌手、科学家的肖像都归「人物」；登月、奥运夺冠、新药上市都归「事件」。
+3. 尽量归入已有主题。只有当新图片和所有候选主题都不是同一种对象类型时，才新建主题。
+4. 新主题的名字写对象类型，两到四个字，不写具体领域：写「人物」不写「科学家」。
 
 只输出 JSON，二选一：
 归入已有主题：{"action": "join", "theme_id": 主题编号}
@@ -163,16 +164,17 @@ def main() -> None:
     for k, (p, r, g) in enumerate(zip(ps, rs, ks)):
         print(f"  顺序 {k + 1}：精确率 {p:.0%}，召回率 {r:.0%}，{g} 组")
 
-    # 第一种顺序的分组明细，方便看它是怎么分的
+    # 每种顺序的分组明细都存下来，方便看错在哪
     out = Path(__file__).resolve().parent / "cache" / "llm_rerank_log.json"
-    out.write_text(json.dumps(results[0][1], ensure_ascii=False, indent=1))
-    groups: dict[str, list[str]] = {}
-    for item in results[0][1]:
-        groups.setdefault(item["theme"], []).append(item["truth"])
-    print("\n第一种顺序的分组（主题名：组里每张图的标准答案）")
-    for name, members in groups.items():
-        print(f"  {name}：{', '.join(members)}")
-
+    out.write_text(json.dumps([log for _, log in results], ensure_ascii=False, indent=1))
+    for k, (_, log) in enumerate(results):
+        groups: dict[str, list[str]] = {}
+        for item in log:
+            groups.setdefault(item["theme"], []).append(item["truth"])
+        print(f"\n顺序 {k + 1} 的分组（主题名：组里每张图的标准答案）")
+        for name, members in groups.items():
+            counts = {t: members.count(t) for t in dict.fromkeys(members)}
+            print(f"  {name}：" + "，".join(f"{t} {c}" for t, c in counts.items()))
 
 if __name__ == "__main__":
     main()
