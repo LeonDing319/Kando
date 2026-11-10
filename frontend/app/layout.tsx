@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import localFont from 'next/font/local'
 import './globals.css'
-import Sidebar from '@/components/Sidebar'
-import MindspaceLayer from '@/components/MindspaceLayer'
-import BackgroundGui from '@/components/BackgroundGui'
-import HandTracker from '@/components/mediapipe/HandTracker'
-import FluidFeedback from '@/components/mediapipe/FluidFeedback'
-import MaterialDetail from '@/components/MaterialDetail'
-import OnboardingChoreographer from '@/components/OnboardingChoreographer'
+import Sidebar from '@/components/layout/Sidebar'
+import MindspaceLayer from '@/components/mindspace/MindspaceLayer'
+import BackgroundGui from '@/components/mindspace/BackgroundGui'
+import HandTracker from '@/components/gesture/HandTracker'
+import FluidFeedback from '@/components/gesture/FluidFeedback'
+import MaterialDetail from '@/components/detail/MaterialDetail'
+import OnboardingChoreographer from '@/components/mindspace/OnboardingChoreographer'
 
 const blueSky = localFont({
   src: [

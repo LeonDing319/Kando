@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { isOnboardingActive } from './infinite-canvas/onboarding-flag'
+import { isOnboardingActive } from '@/components/mindspace/infinite-canvas/onboarding-flag'
 
 const PHASE_TWO_EVENT = 'kando:phase-two-start'
 const PHASE_TWO_MS = 2000

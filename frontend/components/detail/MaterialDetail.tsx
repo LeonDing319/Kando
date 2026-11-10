@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import type { MediaItem } from './infinite-canvas/types'
+import type { MediaItem } from '@/components/mindspace/infinite-canvas/types'
 
 const ENTER_BG_PARAMS = { speed: 0, groundOffset: 5 }
 const TRANSITION_MS = 600

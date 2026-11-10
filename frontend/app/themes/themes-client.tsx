@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import ThemeGraphCard from '@/components/ThemeGraphCard'
+import ThemeGraphCard from '@/components/themes/ThemeGraphCard'
 
 export type Material = {
   id: number | string
