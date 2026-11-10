@@ -269,10 +269,52 @@ const overlayStyle: CSSProperties = {
   background: 'transparent',
 }
 
+// Reticle at the ripple center: a fixed dot plus a thin outer ring.
+// The ring contracts while the thumb and index finger are pinched.
+const RETICLE_RING = 34
+const RETICLE_DOT = 6
+const RETICLE_PINCH_SCALE = 0.6
+const RETICLE_SMOOTH = 0.35
+
+const reticleStyle: CSSProperties = {
+  position: 'fixed',
+  left: 0,
+  top: 0,
+  zIndex: 26,
+  pointerEvents: 'none',
+  opacity: 0,
+  transition: 'opacity 150ms ease',
+}
+
+const ringStyle: CSSProperties = {
+  position: 'absolute',
+  left: -RETICLE_RING / 2,
+  top: -RETICLE_RING / 2,
+  width: RETICLE_RING,
+  height: RETICLE_RING,
+  borderRadius: '50%',
+  border: '1.5px solid rgba(255, 255, 255, 0.9)',
+  boxShadow: '0 0 4px rgba(0, 0, 0, 0.35)',
+  transition: 'transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1.4)',
+}
+
+const dotStyle: CSSProperties = {
+  position: 'absolute',
+  left: -RETICLE_DOT / 2,
+  top: -RETICLE_DOT / 2,
+  width: RETICLE_DOT,
+  height: RETICLE_DOT,
+  borderRadius: '50%',
+  background: '#fff',
+  boxShadow: '0 0 4px rgba(0, 0, 0, 0.35)',
+}
+
 export default function FluidFeedback() {
   // Active only when Hand on AND the fist gesture has switched to fluid mode.
   const [active, setActive] = useState(false)
   const overlayRef = useRef<HTMLDivElement>(null)
+  const reticleRef = useRef<HTMLDivElement>(null)
+  const ringRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let handOn = false
@@ -294,6 +336,47 @@ export default function FluidFeedback() {
       window.removeEventListener('kando-hand-mode', onMode)
     }
   }, [])
+
+  useEffect(() => {
+    if (!active) return
+    // reticle follows the same palm point the ripple and the pinch click use
+    let rx = -1
+    let ry = -1
+    const onHand = (e: Event) => {
+      const el = reticleRef.current
+      if (!el) return
+      const result = (e as CustomEvent<HandLandmarkerResult>).detail
+      if (!result || result.landmarks.length === 0) {
+        el.style.opacity = '0'
+        rx = -1
+        return
+      }
+      const palm = result.landmarks[0][9]
+      const tx = (1 - palm.x) * window.innerWidth
+      const ty = palm.y * window.innerHeight
+      if (rx < 0) {
+        rx = tx
+        ry = ty
+      } else {
+        rx += (tx - rx) * RETICLE_SMOOTH
+        ry += (ty - ry) * RETICLE_SMOOTH
+      }
+      el.style.transform = `translate(${rx}px, ${ry}px)`
+      el.style.opacity = '1'
+    }
+    const onPinch = (e: Event) => {
+      const ring = ringRef.current
+      if (!ring) return
+      const down = !!(e as CustomEvent<{ down: boolean }>).detail?.down
+      ring.style.transform = `scale(${down ? RETICLE_PINCH_SCALE : 1})`
+    }
+    window.addEventListener('kando-hand', onHand)
+    window.addEventListener('kando-hand-pinch', onPinch)
+    return () => {
+      window.removeEventListener('kando-hand', onHand)
+      window.removeEventListener('kando-hand-pinch', onPinch)
+    }
+  }, [active])
 
   useEffect(() => {
     if (!active) return
@@ -364,5 +447,13 @@ export default function FluidFeedback() {
 
   if (!active) return null
 
-  return <div ref={overlayRef} style={overlayStyle} aria-hidden />
+  return (
+    <>
+      <div ref={overlayRef} style={overlayStyle} aria-hidden />
+      <div ref={reticleRef} style={reticleStyle} aria-hidden>
+        <div ref={ringRef} style={ringStyle} />
+        <div style={dotStyle} />
+      </div>
+    </>
+  )
 }

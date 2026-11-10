@@ -231,6 +231,10 @@ export default function HandTracker() {
               const pinch = detailOpen
                 ? !fist && span > 0 && pinchDist < span * BACK_PINCH_RATIO
                 : !fist && midExtended && span > 0 && pinchDist < span * PINCH_RATIO
+              if (pinch !== wasPinch) {
+                // drives the reticle: outer ring contracts while pinched
+                window.dispatchEvent(new CustomEvent('kando-hand-pinch', { detail: { down: pinch } }))
+              }
               if (pinch && !wasPinch) {
                 if (detailOpen) {
                   // image open: pinch twice quickly = go back to mindspace
@@ -305,6 +309,7 @@ export default function HandTracker() {
             baseHandSize = null
             stabilizeBuffer = []
             wasFist = false
+            if (wasPinch) window.dispatchEvent(new CustomEvent('kando-hand-pinch', { detail: { down: false } }))
             wasPinch = false
             dispatchCmd(0, 0, 0)
           }
