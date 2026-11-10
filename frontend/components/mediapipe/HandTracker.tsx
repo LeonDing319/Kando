@@ -252,7 +252,7 @@ export default function HandTracker() {
                 }
               }
               wasPinch = pinch
-              showState(detailOpen ? '看图中：捏一下返回' : '互动模式：捏一下打开图片')
+              showState(detailOpen ? 'Viewing · Pinch to go back' : 'Interact · Pinch to open')
               dispatchCmd(0, 0, 0)
               raf = requestAnimationFrame(loop)
               return
@@ -281,11 +281,11 @@ export default function HandTracker() {
                 }
               }
               statusRef.current = 'calibrating'
-              showState('校准中：手先别动')
+              showState('Calibrating · Hold still')
               dispatchCmd(0, 0, 0)
             } else {
               statusRef.current = 'running'
-              showState('浏览模式：握拳进入互动')
+              showState('Navigate · Make a fist to interact')
               const screenX = 1 + midBase.x * (-1)
               const offsetX = screenX + 0.5 * (-1)
               const offsetY = 0.5 + midBase.y * (-1)
@@ -313,7 +313,7 @@ export default function HandTracker() {
             wasFist = false
             if (wasPinch) window.dispatchEvent(new CustomEvent('kando-hand-pinch', { detail: { down: false } }))
             wasPinch = false
-            showState('没检测到手')
+            showState('No hand detected')
             dispatchCmd(0, 0, 0)
           }
 
@@ -351,7 +351,7 @@ export default function HandTracker() {
           ref={stateRef}
           style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '4px 6px', background: 'rgba(0, 0, 0, 0.6)', color: '#fff', fontSize: 11, textAlign: 'center' }}
         >
-          正在启动摄像头
+          Starting camera
         </div>
       </div>
     </div>
