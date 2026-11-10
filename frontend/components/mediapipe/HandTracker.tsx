@@ -95,7 +95,7 @@ const wrapStyle: CSSProperties = {
   left: '50%',
   bottom: 12,
   transform: 'translateX(-50%)',
-  zIndex: 30,
+  zIndex: 32,
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
@@ -114,6 +114,7 @@ const toggleStyle: CSSProperties = {
 }
 
 const panelStyle: CSSProperties = {
+  position: 'relative',
   width: 240,
   borderRadius: 10,
   overflow: 'hidden',
@@ -141,6 +142,7 @@ export default function HandTracker() {
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const stateRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!enabled) return
@@ -156,6 +158,13 @@ export default function HandTracker() {
     let wasPinch = false
     let lastClickTs = 0
     let detailOpen = false
+    // state label shown at the bottom of the camera preview
+    let shownLabel = ''
+    const showState = (label: string) => {
+      if (label === shownLabel || !stateRef.current) return
+      stateRef.current.textContent = label
+      shownLabel = label
+    }
 
     const onDetailToggle = (e: Event) => {
       detailOpen = !!(e as CustomEvent<{ open: boolean }>).detail?.open
@@ -243,6 +252,7 @@ export default function HandTracker() {
                 }
               }
               wasPinch = pinch
+              showState(detailOpen ? '看图中：捏一下返回' : '互动模式：捏一下打开图片')
               dispatchCmd(0, 0, 0)
               raf = requestAnimationFrame(loop)
               return
@@ -271,9 +281,11 @@ export default function HandTracker() {
                 }
               }
               statusRef.current = 'calibrating'
+              showState('校准中：手先别动')
               dispatchCmd(0, 0, 0)
             } else {
               statusRef.current = 'running'
+              showState('浏览模式：握拳进入互动')
               const screenX = 1 + midBase.x * (-1)
               const offsetX = screenX + 0.5 * (-1)
               const offsetY = 0.5 + midBase.y * (-1)
@@ -301,6 +313,7 @@ export default function HandTracker() {
             wasFist = false
             if (wasPinch) window.dispatchEvent(new CustomEvent('kando-hand-pinch', { detail: { down: false } }))
             wasPinch = false
+            showState('没检测到手')
             dispatchCmd(0, 0, 0)
           }
 
@@ -334,6 +347,12 @@ export default function HandTracker() {
       <div style={panelStyle}>
         <video ref={videoRef} playsInline muted style={{ display: 'none' }} />
         <canvas ref={canvasRef} style={canvasStyle} />
+        <div
+          ref={stateRef}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '4px 6px', background: 'rgba(0, 0, 0, 0.6)', color: '#fff', fontSize: 11, textAlign: 'center' }}
+        >
+          正在启动摄像头
+        </div>
       </div>
     </div>
   )
