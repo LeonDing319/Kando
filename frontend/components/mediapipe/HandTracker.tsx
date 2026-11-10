@@ -68,9 +68,8 @@ function drawResult(result: HandLandmarkerResult, canvas: HTMLCanvasElement | nu
   canvas.height = h
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  // plain white backdrop instead of the camera image: only the hand skeleton shows
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, w, h)
+  // no camera image: only the hand skeleton, over the glass panel behind
+  ctx.clearRect(0, 0, w, h)
   for (const hand of result.landmarks) {
     ctx.strokeStyle = '#00ff88'
     ctx.lineWidth = 2
@@ -117,7 +116,6 @@ const toggleStyle: CSSProperties = {
 const panelStyle: CSSProperties = {
   position: 'relative',
   width: 240,
-  borderRadius: 10,
   overflow: 'hidden',
 }
 
@@ -345,12 +343,12 @@ export default function HandTracker() {
 
   return (
     <div style={wrapStyle}>
-      <div style={panelStyle}>
+      <div className="hand-panel" style={panelStyle}>
         <video ref={videoRef} playsInline muted style={{ display: 'none' }} />
         <canvas ref={canvasRef} style={canvasStyle} />
         <div
           ref={stateRef}
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '4px 6px', background: 'rgba(0, 0, 0, 0.6)', color: '#fff', fontSize: 11, textAlign: 'center' }}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '4px 6px', color: '#fff', fontSize: 11, textAlign: 'center' }}
         >
           Starting camera
         </div>
