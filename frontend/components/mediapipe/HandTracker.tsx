@@ -117,6 +117,9 @@ const panelStyle: CSSProperties = {
   position: 'relative',
   width: 240,
   overflow: 'hidden',
+  // the build drops backdrop-filter from the stylesheet, so set it inline like the sidebar does
+  backdropFilter: 'blur(22px) saturate(100%)',
+  WebkitBackdropFilter: 'blur(22px) saturate(100%)',
 }
 
 const canvasStyle: CSSProperties = {
@@ -348,7 +351,7 @@ export default function HandTracker() {
         <canvas ref={canvasRef} style={canvasStyle} />
         <div
           ref={stateRef}
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '4px 6px', color: '#fff', fontSize: 11, textAlign: 'center' }}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '0 0 12px', color: '#fff', fontSize: 14, letterSpacing: '0.02em', textAlign: 'center' }}
         >
           Starting camera
         </div>
