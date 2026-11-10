@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 import db
 import embedding
-from db import IMAGES_DIR
+from db import IMAGES_DIR, UPLOADS_DIR
 from classify import classify, attach, classify_lock
 from graph import compute_links
 from llm import LLMError
@@ -26,10 +26,9 @@ def classify_pending_materials() -> None:
     某张失败就跳过，留到下次启动再分。"""
     embedding.warm_up()
     for m in db.list_unassigned_images():
-        filename = m["url"][len("local://"):]
-        path = IMAGES_DIR / filename
-        if not path.exists():
-            print(f"[分组] 找不到图片，跳过：{filename}")
+        path = db.image_file(m["url"])
+        if path is None or not path.exists():
+            print(f"[分组] 找不到图片，跳过：{m['url']}")
             continue
         try:
             result = classify(
@@ -60,6 +59,11 @@ app.add_middleware(
 )
 
 app.mount("/static/images", StaticFiles(directory=IMAGES_DIR), name="images")
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
+
+# 素材地址前缀 → 后端静态图片路径
+STATIC_ROUTES = {"local://": "/static/images/", "upload://": "/static/uploads/"}
 
 
 @app.get("/health")
@@ -70,9 +74,10 @@ def health():
 def _to_preview(material: dict) -> dict:
     url = material.get("url") or ""
     preview_url = None
-    if material.get("type") == "image" and url.startswith("local://"):
-        filename = url[len("local://"):]
-        preview_url = f"{BACKEND_ORIGIN}/static/images/{quote(filename)}"
+    if material.get("type") == "image":
+        for prefix, route in STATIC_ROUTES.items():
+            if url.startswith(prefix):
+                preview_url = f"{BACKEND_ORIGIN}{route}{quote(url[len(prefix):])}"
     return {
         "id": material.get("id"),
         "url": url,
@@ -95,12 +100,12 @@ async def upload_image(
         raise HTTPException(status_code=400, detail="title is required")
 
     safe_name = f"{int(time.time())}_{file.filename or 'upload.jpg'}"
-    target_path = IMAGES_DIR / safe_name
+    target_path = UPLOADS_DIR / safe_name
     target_path.write_bytes(await file.read())
 
     def save(theme_id: int, image_vec: list[float], title_vec: list[float]) -> None:
         db.insert_material(
-            url=f"local://{safe_name}", material_type="image", theme_id=str(theme_id),
+            url=f"upload://{safe_name}", material_type="image", theme_id=str(theme_id),
             title=title, body=body, image_vector=image_vec, title_vector=title_vec,
         )
 

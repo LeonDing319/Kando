@@ -6,7 +6,11 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 const BACKEND_URL = 'http://127.0.0.1:8000'
-const IMAGE_DIR = path.join(process.cwd(), '..', 'materials', 'images')
+// material address prefix -> folder on disk and image route segment
+const IMAGE_SOURCES: { prefix: string; dir: string; route: string }[] = [
+  { prefix: 'local://', dir: path.join(process.cwd(), '..', 'materials', 'images'), route: 'materials' },
+  { prefix: 'upload://', dir: path.join(process.cwd(), '..', 'backend', 'data', 'uploads'), route: 'uploads' },
+]
 
 type BackendMaterial = {
   id: number | string
@@ -26,9 +30,9 @@ type MediaOut = {
   body?: string
 }
 
-async function readDimensions(filename: string): Promise<{ width: number; height: number } | null> {
+async function readDimensions(file: string): Promise<{ width: number; height: number } | null> {
   try {
-    const bytes = await fs.readFile(path.join(IMAGE_DIR, filename))
+    const bytes = await fs.readFile(file)
     const dim = imageSize(new Uint8Array(bytes))
     if (!dim.width || !dim.height) return null
     return { width: dim.width, height: dim.height }
@@ -49,13 +53,14 @@ export async function GET() {
   const items: MediaOut[] = []
   for (const m of materials) {
     if (m.type !== 'image' || !m.preview_url) continue
-    const filename = m.url.startsWith('local://') ? m.url.slice('local://'.length) : null
-    if (!filename) continue
-    const dim = await readDimensions(filename)
+    const source = IMAGE_SOURCES.find((s) => m.url.startsWith(s.prefix))
+    if (!source) continue
+    const filename = m.url.slice(source.prefix.length)
+    const dim = await readDimensions(path.join(source.dir, filename))
     if (!dim) continue
     items.push({
       id: m.id,
-      url: `/api/img/${encodeURIComponent(filename)}`,
+      url: `/api/img/${source.route}/${encodeURIComponent(filename)}`,
       width: dim.width,
       height: dim.height,
       title: m.title || '',

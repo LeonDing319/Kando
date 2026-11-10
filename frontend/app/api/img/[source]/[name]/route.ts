@@ -2,7 +2,11 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { NextRequest } from 'next/server'
 
-const IMAGE_DIR = path.join(process.cwd(), '..', 'materials', 'images')
+// sample materials and user uploads live in separate folders
+const SOURCE_DIRS: Record<string, string> = {
+  materials: path.join(process.cwd(), '..', 'materials', 'images'),
+  uploads: path.join(process.cwd(), '..', 'backend', 'data', 'uploads'),
+}
 
 const mimes: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -14,9 +18,13 @@ const mimes: Record<string, string> = {
 
 export async function GET(
   _req: NextRequest,
-  ctx: { params: Promise<{ name: string }> },
+  ctx: { params: Promise<{ source: string; name: string }> },
 ) {
-  const { name } = await ctx.params
+  const { source, name } = await ctx.params
+  const dir = SOURCE_DIRS[source]
+  if (!dir) {
+    return new Response('unknown source', { status: 404 })
+  }
 
   if (name.includes('/') || name.includes('\\') || name.includes('..')) {
     return new Response('bad name', { status: 400 })
@@ -29,7 +37,7 @@ export async function GET(
   }
 
   try {
-    const bytes = await fs.readFile(path.join(IMAGE_DIR, name))
+    const bytes = await fs.readFile(path.join(dir, name))
     return new Response(new Uint8Array(bytes), {
       headers: {
         'Content-Type': mime,

@@ -62,3 +62,9 @@ def test_real_materials_csv_matches_image_folder():
     assert {r["image"] for r in rows} == images_on_disk
     for r in rows:
         assert r["title"] and r["body"] and r["category"]
+
+
+def test_image_file_maps_sample_and_upload_addresses():
+    assert db.image_file("local://a.png") == db.IMAGES_DIR / "a.png"
+    assert db.image_file("upload://b.jpg") == db.UPLOADS_DIR / "b.jpg"
+    assert db.image_file("https://example.com/c.png") is None

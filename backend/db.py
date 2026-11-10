@@ -14,6 +14,19 @@ DB_PATH = Path(__file__).parent / "data" / "kando.db"
 MATERIALS_DIR = Path(__file__).resolve().parent.parent / "materials"
 IMAGES_DIR = MATERIALS_DIR / "images"
 MATERIALS_CSV = MATERIALS_DIR / "materials.csv"
+# 用户从网页上传的图片，和示例素材分开存，不进版本管理
+UPLOADS_DIR = Path(__file__).parent / "data" / "uploads"
+
+# 素材地址的两种前缀：示例素材用 local://，用户上传用 upload://
+IMAGE_SOURCES = {"local://": IMAGES_DIR, "upload://": UPLOADS_DIR}
+
+
+def image_file(url: str) -> Path | None:
+    """把素材地址换成图片在磁盘上的位置；不是图片地址就返回 None。"""
+    for prefix, folder in IMAGE_SOURCES.items():
+        if url.startswith(prefix):
+            return folder / url[len(prefix):]
+    return None
 
 
 def get_connection() -> sqlite3.Connection:
@@ -23,6 +36,7 @@ def get_connection() -> sqlite3.Connection:
 
 
 def init_db() -> None:
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     with get_connection() as conn:
         conn.execute(
             """
