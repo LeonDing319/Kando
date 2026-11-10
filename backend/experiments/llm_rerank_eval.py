@@ -31,6 +31,8 @@ TOP_K = 5               # 第一段交给大模型的候选主题数
 TITLES_PER_THEME = 4    # 每个候选主题给大模型看几条已有素材的标题
 ORDERS = 5              # 入库顺序打乱几次取平均（每次要调 51 次大模型，所以比纯 embedding 少）
 LLM_MODEL = "deepseek-flash"
+# 加上 --no-embed：不用第一阶段，每张图直接把全部主题按创建顺序交给大模型
+NO_EMBED = "--no-embed" in sys.argv
 
 SYSTEM_PROMPT = """你是一个素材整理助手。用户在收集让自己心动的图片，你要把每张新图片归进合适的主题。
 
@@ -115,8 +117,11 @@ def run_one_order(order, rows, img, txt, images_b64, key) -> tuple[list[int], li
             ct = t["txt"] / np.linalg.norm(t["txt"])
             sim = IMAGE_WEIGHT * float(img[i] @ ci) + (1 - IMAGE_WEIGHT) * float(txt[i] @ ct)
             scored.append((sim, t))
-        scored.sort(key=lambda x: -x[0])
-        candidates = [t for _, t in scored[:TOP_K]]
+        if NO_EMBED:
+            candidates = themes
+        else:
+            scored.sort(key=lambda x: -x[0])
+            candidates = [t for _, t in scored[:TOP_K]]
 
         # 第二段：大模型拍板
         decision = ask_llm(key, build_user_message(rows[i]["title"], images_b64[i], candidates))
@@ -159,7 +164,8 @@ def main() -> None:
     for labels, _ in results:
         p, r = base.pair_precision_recall(truth, labels)
         ps.append(p); rs.append(r); ks.append(len(set(labels)))
-    print(f"两段式（{EMBED_MODEL} 粗筛前 {TOP_K} 个，{LLM_MODEL} 拍板），打乱顺序 {ORDERS} 次取平均")
+    setup = f"只用 {LLM_MODEL}，每次看全部主题" if NO_EMBED else f"两段式（{EMBED_MODEL} 粗筛前 {TOP_K} 个，{LLM_MODEL} 拍板）"
+    print(f"{setup}，打乱顺序 {ORDERS} 次取平均")
     print(f"精确率 {np.mean(ps):.0%}，召回率 {np.mean(rs):.0%}，平均分出 {np.mean(ks):.1f} 组")
     for k, (p, r, g) in enumerate(zip(ps, rs, ks)):
         print(f"  顺序 {k + 1}：精确率 {p:.0%}，召回率 {r:.0%}，{g} 组")
