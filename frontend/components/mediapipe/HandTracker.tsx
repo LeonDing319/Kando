@@ -68,8 +68,9 @@ function drawResult(result: HandLandmarkerResult, canvas: HTMLCanvasElement | nu
   canvas.height = h
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  ctx.clearRect(0, 0, w, h)
-  ctx.drawImage(video, 0, 0, w, h)
+  // plain white backdrop instead of the camera image: only the hand skeleton shows
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, w, h)
   for (const hand of result.landmarks) {
     ctx.strokeStyle = '#00ff88'
     ctx.lineWidth = 2
