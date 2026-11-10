@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HandLandmarker, FilesetResolver, type HandLandmarkerResult, type NormalizedLandmark } from '@mediapipe/tasks-vision'
 import type { CSSProperties } from 'react'
 
-const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.2/wasm'
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
 
 const PAN_DEADZONE = 0.08
@@ -16,8 +16,11 @@ const STABILIZE_STD = 0.005
 const TOGGLE_DEBOUNCE_MS = 600
 const FIST_FOLD_COUNT = 3
 const PINCH_RATIO = 0.45
+// While an image is open, the only gesture is double-pinch to exit, so the
+// pinch test is looser there: fingers may stay a bit further apart.
+const BACK_PINCH_RATIO = 0.55
 const CLICK_DEBOUNCE_MS = 500
-const DOUBLE_PINCH_MS = 500
+const DOUBLE_PINCH_MS = 700
 
 // A finger is "folded" when its tip is closer to the wrist than its PIP joint.
 // Fist when at least FIST_FOLD_COUNT of the four non-thumb fingers are folded.
@@ -220,10 +223,14 @@ export default function HandTracker() {
               const span = Math.sqrt((wrist.x - palm.x) ** 2 + (wrist.y - palm.y) ** 2)
               // A real pinch keeps the middle finger extended; a fist curls it in.
               // Require both (not a fist AND middle extended) so a fist never reads as a pinch.
+              // With an image open the fist toggle is off, so drop the middle finger
+              // check and use the looser ratio: people often curl it on a quick double pinch.
               const midTip = (hand[12].x - wrist.x) ** 2 + (hand[12].y - wrist.y) ** 2
               const midPip = (hand[10].x - wrist.x) ** 2 + (hand[10].y - wrist.y) ** 2
               const midExtended = midTip > midPip
-              const pinch = !fist && midExtended && span > 0 && pinchDist < span * PINCH_RATIO
+              const pinch = detailOpen
+                ? !fist && span > 0 && pinchDist < span * BACK_PINCH_RATIO
+                : !fist && midExtended && span > 0 && pinchDist < span * PINCH_RATIO
               if (pinch && !wasPinch) {
                 if (detailOpen) {
                   // image open: pinch twice quickly = go back to mindspace
