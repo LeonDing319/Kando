@@ -1,40 +1,51 @@
 import os
+import threading
 import time
 from contextlib import asynccontextmanager
 from urllib.parse import quote
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from db import (
-    IMAGES_DIR,
-    init_db,
-    seed_materials_from_csv,
-    list_themes,
-    update_theme_center,
-    update_theme_name,
-)
-from vector_store import (
-    embed_image,
-    upsert_material,
-    update_material_text,
-    delete_material,
-    list_all_materials,
-)
-from classify import classify_material, incremental_center, _local_paths_for_theme
-from graph import get_vectors, compute_links
-from llm import name_theme
+import db
+import embedding
+from db import IMAGES_DIR
+from classify import classify, attach, classify_lock
+from graph import compute_links
+from llm import LLMError
 from agent.expand import run_expand, ExpandError
 
 
 BACKEND_ORIGIN = "http://127.0.0.1:8000"
 
 
+def classify_pending_materials() -> None:
+    """后台任务：把还没分组的图片素材（比如刚导入的示例素材）按顺序逐张分组。
+    某张失败就跳过，留到下次启动再分。"""
+    embedding.warm_up()
+    for m in db.list_unassigned_images():
+        filename = m["url"][len("local://"):]
+        path = IMAGES_DIR / filename
+        if not path.exists():
+            print(f"[分组] 找不到图片，跳过：{filename}")
+            continue
+        try:
+            result = classify(
+                str(path), m["title"],
+                lambda tid, iv, tv, mid=m["id"]: db.assign_material(mid, tid, iv, tv),
+            )
+            print(f"[分组] {m['title']} → {result['theme_name']}")
+        except LLMError as e:
+            print(f"[分组] {m['title']} 失败，下次启动再分：{e}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
-    seed_materials_from_csv()
+    db.init_db()
+    db.seed_materials_from_csv()
+    threading.Thread(target=classify_pending_materials, daemon=True).start()
     yield
 
 
@@ -75,64 +86,59 @@ def _to_preview(material: dict) -> dict:
 @app.post("/upload-image")
 async def upload_image(
     file: UploadFile = File(...),
-    title: str = Form(""),
+    title: str = Form(...),
     body: str = Form(""),
     theme_choice: str = Form("auto"),
 ):
-    timestamp = int(time.time())
-    original = file.filename or "upload.jpg"
-    safe_name = f"{timestamp}_{original}"
-    target_path = os.path.join(IMAGES_DIR, safe_name)
-    contents = await file.read()
-    with open(target_path, "wb") as f:
-        f.write(contents)
+    title = title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="title is required")
 
-    vector = embed_image(target_path)
+    safe_name = f"{int(time.time())}_{file.filename or 'upload.jpg'}"
+    target_path = IMAGES_DIR / safe_name
+    target_path.write_bytes(await file.read())
+
+    def save(theme_id: int, image_vec: list[float], title_vec: list[float]) -> None:
+        db.insert_material(
+            url=f"local://{safe_name}", material_type="image", theme_id=str(theme_id),
+            title=title, body=body, image_vector=image_vec, title_vector=title_vec,
+        )
 
     if theme_choice == "auto":
-        result = classify_material(
-            material_vector=vector,
-            image_path=target_path,
-            name_generator=name_theme,
-        )
-    else:
         try:
-            theme_id = int(theme_choice)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="invalid theme_choice")
-        target_theme = next((t for t in list_themes() if t["id"] == theme_id), None)
-        if target_theme is None:
-            raise HTTPException(status_code=404, detail="theme not found")
-        new_center = incremental_center(
-            target_theme["center_vector"],
-            target_theme["member_count"],
-            vector,
-        )
-        new_count = target_theme["member_count"] + 1
-        update_theme_center(theme_id, new_center, new_count)
-        all_paths = _local_paths_for_theme(theme_id) + [target_path]
-        new_name = name_theme(all_paths)
-        update_theme_name(theme_id, new_name)
-        result = {
-            "action": "attach",
-            "theme_id": theme_id,
-            "theme_name": new_name,
-            "similarity": None,
-        }
+            return await run_in_threadpool(classify, str(target_path), title, save)
+        except LLMError as e:
+            target_path.unlink(missing_ok=True)  # 分类失败就不留这张图，免得出现没有主题的素材
+            raise HTTPException(status_code=502, detail=str(e))
 
-    upsert_material(
-        url=f"local://{safe_name}",
-        material_type="image",
-        theme_id=str(result["theme_id"]),
-        title=title or original,
-        body=body,
-    )
+    # 用户手动选了主题：直接归入，不走大模型
+    try:
+        theme_id = int(theme_choice)
+    except ValueError:
+        target_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="invalid theme_choice")
+
+    def attach_manually() -> dict:
+        image_vec = embedding.embed_image(str(target_path))
+        title_vec = embedding.embed_title(title)
+        with classify_lock:
+            theme = db.get_theme(theme_id)
+            if theme is None:
+                return {}
+            attach(theme, image_vec, title_vec)
+            save(theme_id, image_vec, title_vec)
+        return {"action": "attach", "theme_id": theme_id, "theme_name": theme["name"]}
+
+    result = await run_in_threadpool(attach_manually)
+    if not result:
+        target_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=404, detail="theme not found")
     return result
 
 
 @app.get("/materials")
 def materials():
-    rows = list_all_materials()
+    rows = db.list_all_materials()
     return [_to_preview(m) for m in rows]
 
 
@@ -143,36 +149,30 @@ class MaterialTextUpdate(BaseModel):
 
 @app.patch("/materials/{material_id}")
 def patch_material(material_id: int, payload: MaterialTextUpdate):
-    update_material_text(material_id, payload.title, payload.body)
+    db.update_material_text(material_id, payload.title, payload.body)
     return {"ok": True, "id": material_id}
 
 
 @app.delete("/materials/{material_id}")
 def del_material(material_id: int):
-    delete_material(material_id)
+    db.delete_material(material_id)
     return {"ok": True, "id": material_id}
 
 
 @app.get("/themes/{theme_id}/graph")
 def theme_graph(theme_id: int):
-    materials = [
-        m for m in list_all_materials()
-        if str(m.get("theme_id")) == str(theme_id)
-    ]
-    vectors = get_vectors(materials)
-    links = compute_links(vectors)
+    materials = [m for m in db.list_all_materials() if m["theme_id"] == str(theme_id)]
     nodes = []
     for m in materials:
         n = _to_preview(m)
         n["id"] = str(n["id"])
         nodes.append(n)
-    return {"nodes": nodes, "links": links}
+    return {"nodes": nodes, "links": compute_links(materials)}
 
 
 @app.post("/themes/{theme_id}/expand")
 async def expand_theme(theme_id: int):
-    target_theme = next((t for t in list_themes() if t["id"] == theme_id), None)
-    if target_theme is None:
+    if db.get_theme(theme_id) is None:
         raise HTTPException(status_code=404, detail="theme not found")
 
     try:
@@ -188,7 +188,7 @@ async def expand_theme(theme_id: int):
         sources_block = "\n\nSources:\n" + "\n".join(f"• {url}" for url in sources)
         body = body + sources_block
 
-    upsert_material(
+    db.insert_material(
         url="",
         material_type="agent_expansion",
         theme_id=str(theme_id),
@@ -207,8 +207,8 @@ async def expand_theme(theme_id: int):
 
 @app.get("/themes")
 def themes():
-    rows = list_themes()
-    materials = list_all_materials()
+    rows = db.list_themes()
+    materials = db.list_all_materials()
     grouped: dict[str, list[dict]] = {}
     for m in materials:
         grouped.setdefault(m["theme_id"], []).append(_to_preview(m))

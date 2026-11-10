@@ -1,3 +1,9 @@
+"""本地数据库：主题表和素材表。
+
+向量按 JSON 文本存。每个主题存两个中心（图片中心、标题中心），
+每张图片素材存两个向量（图片向量、标题向量），Agent 生成的文字素材没有向量，存空字符串。
+"""
+
 import csv
 import json
 import sqlite3
@@ -23,7 +29,8 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS themes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
-                center_vector TEXT NOT NULL,
+                image_center TEXT NOT NULL,
+                title_center TEXT NOT NULL,
                 member_count INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL
             )
@@ -38,6 +45,8 @@ def init_db() -> None:
                 theme_id TEXT NOT NULL DEFAULT '',
                 title TEXT NOT NULL DEFAULT '',
                 body TEXT NOT NULL DEFAULT '',
+                image_vector TEXT NOT NULL DEFAULT '',
+                title_vector TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL
             )
             """
@@ -45,7 +54,7 @@ def init_db() -> None:
 
 
 def seed_materials_from_csv(csv_path: Path = MATERIALS_CSV) -> None:
-    """素材表为空时，从 materials.csv 导入示例素材。"""
+    """素材表为空时，从 materials.csv 导入示例素材。这时还没有分组，分组由后台任务来做。"""
     with get_connection() as conn:
         if conn.execute("SELECT COUNT(*) FROM materials").fetchone()[0] > 0:
             return
@@ -59,44 +68,113 @@ def seed_materials_from_csv(csv_path: Path = MATERIALS_CSV) -> None:
         )
 
 
+# ---------- 主题 ----------
+
+def _row_to_theme(row) -> dict:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "image_center": json.loads(row["image_center"]),
+        "title_center": json.loads(row["title_center"]),
+        "member_count": row["member_count"],
+        "created_at": row["created_at"],
+    }
+
+
 def list_themes() -> list[dict]:
     with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT id, name, center_vector, member_count, created_at FROM themes"
-        ).fetchall()
-    return [
-        {
-            "id": row["id"],
-            "name": row["name"],
-            "center_vector": json.loads(row["center_vector"]),
-            "member_count": row["member_count"],
-            "created_at": row["created_at"],
-        }
-        for row in rows
-    ]
+        rows = conn.execute("SELECT * FROM themes ORDER BY id").fetchall()
+    return [_row_to_theme(r) for r in rows]
 
 
-def create_theme(name: str, center_vector: list[float]) -> int:
-    now = int(time.time())
+def get_theme(theme_id: int) -> dict | None:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM themes WHERE id = ?", (theme_id,)).fetchone()
+    return _row_to_theme(row) if row else None
+
+
+def create_theme(name: str, image_center: list[float], title_center: list[float]) -> int:
     with get_connection() as conn:
         cur = conn.execute(
-            "INSERT INTO themes (name, center_vector, member_count, created_at) VALUES (?, ?, 1, ?)",
-            (name, json.dumps(center_vector), now),
+            "INSERT INTO themes (name, image_center, title_center, member_count, created_at) "
+            "VALUES (?, ?, ?, 1, ?)",
+            (name, json.dumps(image_center), json.dumps(title_center), int(time.time())),
         )
         return cur.lastrowid
 
 
-def update_theme_center(theme_id: int, new_center: list[float], new_count: int) -> None:
+def update_theme_centers(theme_id: int, image_center: list[float],
+                         title_center: list[float], member_count: int) -> None:
     with get_connection() as conn:
         conn.execute(
-            "UPDATE themes SET center_vector = ?, member_count = ? WHERE id = ?",
-            (json.dumps(new_center), new_count, theme_id),
+            "UPDATE themes SET image_center = ?, title_center = ?, member_count = ? WHERE id = ?",
+            (json.dumps(image_center), json.dumps(title_center), member_count, theme_id),
         )
 
 
-def update_theme_name(theme_id: int, name: str) -> None:
+# ---------- 素材 ----------
+
+def _row_to_material(row) -> dict:
+    return {
+        "id": row["id"],
+        "url": row["url"],
+        "type": row["type"],
+        "theme_id": row["theme_id"],
+        "title": row["title"],
+        "body": row["body"],
+        "image_vector": json.loads(row["image_vector"]) if row["image_vector"] else None,
+        "title_vector": json.loads(row["title_vector"]) if row["title_vector"] else None,
+    }
+
+
+def list_all_materials() -> list[dict]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM materials ORDER BY id").fetchall()
+    return [_row_to_material(r) for r in rows]
+
+
+def list_unassigned_images() -> list[dict]:
+    """还没分组的图片素材，按入库顺序排。"""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM materials WHERE type = 'image' AND theme_id = '' ORDER BY id"
+        ).fetchall()
+    return [_row_to_material(r) for r in rows]
+
+
+def insert_material(*, url: str, material_type: str, theme_id: str, title: str = "",
+                    body: str = "", image_vector: list[float] | None = None,
+                    title_vector: list[float] | None = None) -> int:
+    with get_connection() as conn:
+        cur = conn.execute(
+            "INSERT INTO materials (url, type, theme_id, title, body, image_vector, title_vector, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (url, material_type, theme_id, title, body,
+             json.dumps(image_vector) if image_vector else "",
+             json.dumps(title_vector) if title_vector else "",
+             int(time.time())),
+        )
+        return cur.lastrowid
+
+
+def assign_material(material_id: int, theme_id: int,
+                    image_vector: list[float], title_vector: list[float]) -> None:
+    """给已有素材（比如示例素材）记上分到的主题和算好的向量。"""
     with get_connection() as conn:
         conn.execute(
-            "UPDATE themes SET name = ? WHERE id = ?",
-            (name, theme_id),
+            "UPDATE materials SET theme_id = ?, image_vector = ?, title_vector = ? WHERE id = ?",
+            (str(theme_id), json.dumps(image_vector), json.dumps(title_vector), material_id),
         )
+
+
+def update_material_text(material_id: int, title: str, body: str) -> None:
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE materials SET title = ?, body = ? WHERE id = ?",
+            (title, body, material_id),
+        )
+
+
+def delete_material(material_id: int) -> None:
+    with get_connection() as conn:
+        conn.execute("DELETE FROM materials WHERE id = ?", (material_id,))

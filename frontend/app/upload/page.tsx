@@ -67,12 +67,12 @@ export default function UploadPage() {
   }
 
   const handleSave = async () => {
-    if (!file || submitting || success) return
+    if (!file || !title.trim() || submitting || success) return
     setSubmitting(true)
     try {
       const fd = new FormData()
       fd.append('file', file)
-      fd.append('title', title)
+      fd.append('title', title.trim())
       fd.append('body', body)
       fd.append('theme_choice', themeChoice)
       const res = await fetch(`${BACKEND_URL}/upload-image`, {
@@ -88,7 +88,7 @@ export default function UploadPage() {
     }
   }
 
-  const canSubmit = !!file && !submitting && !success
+  const canSubmit = !!file && !!title.trim() && !submitting && !success
 
   const glassStyle = {
     backdropFilter: 'blur(15px) saturate(100%)',

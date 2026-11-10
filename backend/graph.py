@@ -1,61 +1,23 @@
-import threading
-from typing import Optional
+"""主题图谱的连线：组内每张图跟最像的 3 张连线，相似度用入库时存好的 Qwen 图片向量算。"""
 
-from classify import cosine_similarity, IMAGES_DIR
-from vector_store import embed_image
-
+import numpy as np
 
 TOP_K = 3
-_vector_cache: dict[str, list[float]] = {}
-_cache_lock = threading.Lock()
 
 
-def _image_path(url: Optional[str]) -> Optional[str]:
-    if not url or not url.startswith("local://"):
-        return None
-    filename = url[len("local://"):]
-    p = IMAGES_DIR / filename
-    return str(p) if p.exists() else None
+def compute_links(materials: list[dict]) -> list[dict]:
+    items = [m for m in materials if m.get("image_vector")]
+    if len(items) < 2:
+        return []
+    ids = [str(m["id"]) for m in items]
+    vecs = np.asarray([m["image_vector"] for m in items], dtype=np.float32)
+    vecs = vecs / np.linalg.norm(vecs, axis=1, keepdims=True)
+    sims = vecs @ vecs.T
 
-
-def get_vectors(materials: list[dict]) -> dict[str, list[float]]:
-    out: dict[str, list[float]] = {}
-    for m in materials:
-        mid = str(m["id"])
-        with _cache_lock:
-            cached = _vector_cache.get(mid)
-        if cached is not None:
-            out[mid] = cached
-            continue
-        path = _image_path(m.get("url"))
-        if path is None:
-            continue
-        try:
-            vec = embed_image(path)
-        except Exception:
-            continue
-        with _cache_lock:
-            _vector_cache[mid] = vec
-        out[mid] = vec
-    return out
-
-
-def compute_links(vectors: dict[str, list[float]]) -> list[dict]:
-    ids = list(vectors.keys())
-    edge_set: dict[tuple[str, str], float] = {}
-    for i in ids:
-        sims = []
-        for j in ids:
-            if j == i:
-                continue
-            sims.append((j, cosine_similarity(vectors[i], vectors[j])))
-        sims.sort(key=lambda x: -x[1])
-        for j, s in sims[:TOP_K]:
-            a, b = (i, j) if i < j else (j, i)
-            key = (a, b)
-            if key not in edge_set or s > edge_set[key]:
-                edge_set[key] = s
-    return [
-        {"source": a, "target": b, "similarity": round(s, 4)}
-        for (a, b), s in edge_set.items()
-    ]
+    edges: dict[tuple[str, str], float] = {}
+    for i in range(len(ids)):
+        order = [j for j in np.argsort(-sims[i]) if j != i][:TOP_K]
+        for j in order:
+            a, b = sorted((ids[i], ids[j]))
+            edges[(a, b)] = max(edges.get((a, b), -1.0), float(sims[i, j]))
+    return [{"source": a, "target": b, "similarity": round(s, 4)} for (a, b), s in edges.items()]

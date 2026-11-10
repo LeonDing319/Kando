@@ -23,7 +23,7 @@ from claude_agent_sdk import (
     ToolUseBlock,
 )
 
-from vector_store import list_all_materials
+from db import list_all_materials
 
 
 PROMPT_PATH = Path(__file__).resolve().parent / "prompt.md"

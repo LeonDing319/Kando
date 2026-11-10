@@ -3,5 +3,8 @@ uvicorn[standard]
 httpx
 python-dotenv
 python-multipart
-vikingdb-python-sdk
 claude-agent-sdk
+numpy
+pillow
+torch
+sentence-transformers
