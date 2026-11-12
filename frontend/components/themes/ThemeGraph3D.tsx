@@ -367,112 +367,142 @@ function Links({ edges, positions }: { edges: GraphEdge[]; positions: Map<string
   return <Line points={points} segments color="#ffffff" lineWidth={1.15} transparent opacity={0.4} depthWrite={false} />
 }
 
-// 流星：每条线隔一段随机的时间，会有一颗淡淡的光点带着小尾巴从一头滑到另一头，像信号在传递
-const TAIL = 7
-const TAIL_GAP = 0.03
-const METEOR_GAP_MIN = 12
-const METEOR_GAP_RAND = 20
+// 流光：不是一颗颗小圆点，而是线本身被一段柔和的光点亮，沿线流过去。
+// 每条线画成一条始终正对镜头的细带子，带子中间亮、两边虚；光的前端最亮，后面拖一段渐淡的尾巴；
+// 走的时候先快后慢，到头时慢慢熄掉。每条线各走各的节奏，平均十几秒才流一次。
+const FLOW_WIDTH_PX = 7
 
-const meteorVertex = /* glsl */ `
-  attribute float aAlpha;
-  attribute float aSize;
-  uniform float uScale;
-  varying float vAlpha;
+const flowVertex = /* glsl */ `
+  attribute vec3 aStart;
+  attribute vec3 aEnd;
+  attribute float aSide;
+  attribute float aAlong;
+  attribute float aSeed;
+  uniform vec2 uResolution;
+  uniform float uWidth;
+  varying float vAlong;
+  varying float vSide;
+  varying float vSeed;
   void main() {
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vAlpha = aAlpha;
-    gl_PointSize = aSize * uScale / -mv.z;
-    gl_Position = projectionMatrix * mv;
+    vec4 cs = projectionMatrix * modelViewMatrix * vec4(aStart, 1.0);
+    vec4 ce = projectionMatrix * modelViewMatrix * vec4(aEnd, 1.0);
+    vec2 ss = cs.xy / cs.w * uResolution;
+    vec2 se = ce.xy / ce.w * uResolution;
+    vec2 dir = normalize(se - ss);
+    vec2 normal = vec2(-dir.y, dir.x);
+    vec4 c = mix(cs, ce, aAlong);
+    c.xy += normal * aSide * uWidth / uResolution * c.w;
+    gl_Position = c;
+    vAlong = aAlong;
+    vSide = aSide;
+    vSeed = aSeed;
   }
 `
-const meteorFragment = /* glsl */ `
-  varying float vAlpha;
+const flowFragment = /* glsl */ `
+  uniform float uTime;
+  varying float vAlong;
+  varying float vSide;
+  varying float vSeed;
   void main() {
-    vec2 d = gl_PointCoord - 0.5;
-    float glow = exp(-dot(d, d) * 18.0);
-    float a = glow * vAlpha;
-    gl_FragColor = vec4(vec3(0.82, 0.9, 1.0) * a, a);
+    // 每条线自己的周期：12 到 30 秒流一次，其中约 2.6 秒在走
+    float period = 12.0 + vSeed * 18.0;
+    float local = mod(uTime + vSeed * 97.0, period);
+    float run = 2.6;
+    if (local > run) discard;
+    float k = local / run;
+    // 先快后慢：位置用缓出曲线，头可以略微冲出线外再收，保证尾巴能完整走完
+    float head = 1.0 - pow(1.0 - k, 2.2);
+    head = head * 1.35 - 0.1;
+    // 一半的线反着流
+    float along = fract(vSeed * 7.31) > 0.5 ? vAlong : 1.0 - vAlong;
+    float d = head - along;
+    // 前端很短很亮，后面拖一段长尾巴
+    float lit = d >= 0.0 ? exp(-d * 9.0) : exp(-d * d * 900.0);
+    // 整体淡入淡出
+    float env = smoothstep(0.0, 0.15, k) * (1.0 - smoothstep(0.7, 1.0, k));
+    // 带子横向：中间亮，两边虚
+    float across = exp(-vSide * vSide * 3.5);
+    float a = lit * env * across * 0.55;
+    gl_FragColor = vec4(vec3(0.9, 0.95, 1.0) * a, a);
   }
 `
 
-type MeteorState = { start: number; dur: number; reverse: boolean }
-
-function Meteors({ edges, positions }: { edges: GraphEdge[]; positions: Map<string, THREE.Vector3> }) {
-  const segs = useMemo(
-    () =>
-      edges
-        .map((e) => [positions.get(e.source), positions.get(e.target)] as const)
-        .filter((p): p is readonly [THREE.Vector3, THREE.Vector3] => !!p[0] && !!p[1]),
-    [edges, positions],
-  )
-  const states = useRef<MeteorState[]>([])
+function FlowLights({ edges, positions }: { edges: GraphEdge[]; positions: Map<string, THREE.Vector3> }) {
   const geometry = useMemo(() => {
-    const count = segs.length * TAIL
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
-    g.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(count), 1))
-    g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(count), 1))
-    return g
-  }, [segs])
-  const size = useThree((st) => st.size.height)
-  const dpr = useThree((st) => st.viewport.dpr)
-  const uniforms = useMemo(
-    () => ({ uScale: { value: (size * dpr) / (2 * Math.tan((45 * Math.PI) / 360)) } }),
-    [size, dpr],
-  )
-  const tmp = useMemo(() => new THREE.Vector3(), [])
-
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    const list = states.current
-    // 第一次进来：给每条线排一个随机的首次出发时间，避免一起亮
-    while (list.length < segs.length) {
-      list.push({ start: t + Math.random() * METEOR_GAP_RAND, dur: 1.4 + Math.random(), reverse: Math.random() < 0.5 })
-    }
-    const pos = geometry.getAttribute('position') as THREE.BufferAttribute
-    const alpha = geometry.getAttribute('aAlpha') as THREE.BufferAttribute
-    const sz = geometry.getAttribute('aSize') as THREE.BufferAttribute
-    segs.forEach(([a, b], i) => {
-      const st = list[i]
-      let p = (t - st.start) / st.dur
-      // 这一颗走完了：排下一颗，随机方向，间隔几秒到十几秒
-      if (p > 1 + TAIL * TAIL_GAP) {
-        st.start = t + METEOR_GAP_MIN + Math.random() * METEOR_GAP_RAND
-        st.dur = 1.4 + Math.random()
-        st.reverse = Math.random() < 0.5
-        p = -1
+    const start: number[] = []
+    const end: number[] = []
+    const side: number[] = []
+    const along: number[] = []
+    const seed: number[] = []
+    const index: number[] = []
+    // 每条线切成 24 小段，让光沿线的明暗过渡足够平滑
+    const SEG = 24
+    let v = 0
+    edges.forEach((e, i) => {
+      const a = positions.get(e.source)
+      const b = positions.get(e.target)
+      if (!a || !b) return
+      const sd = (Math.sin(i * 12.9898 + 78.233) * 43758.5453) % 1
+      const s0 = Math.abs(sd)
+      for (let j = 0; j <= SEG; j++) {
+        for (const sgn of [-1, 1]) {
+          start.push(a.x, a.y, a.z)
+          end.push(b.x, b.y, b.z)
+          side.push(sgn)
+          along.push(j / SEG)
+          seed.push(s0)
+        }
+        if (j < SEG) {
+          const o = v + j * 2
+          index.push(o, o + 1, o + 2, o + 1, o + 3, o + 2)
+        }
       }
-      // 头尾淡入淡出，中段最亮
-      const fade = Math.sin(Math.PI * THREE.MathUtils.clamp(p, 0, 1))
-      for (let k = 0; k < TAIL; k++) {
-        const idx = i * TAIL + k
-        const q = p - k * TAIL_GAP
-        const on = p >= 0 && q >= 0 && q <= 1
-        const along = st.reverse ? 1 - q : q
-        tmp.lerpVectors(a, b, THREE.MathUtils.clamp(along, 0, 1))
-        pos.setXYZ(idx, tmp.x, tmp.y, tmp.z)
-        alpha.setX(idx, on ? fade * 0.45 * Math.pow(1 - k / TAIL, 1.8) : 0)
-        sz.setX(idx, 0.07 * (1 - (k / TAIL) * 0.5))
-      }
+      v += (SEG + 1) * 2
     })
-    pos.needsUpdate = true
-    alpha.needsUpdate = true
-    sz.needsUpdate = true
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(start, 3))
+    g.setAttribute('aStart', new THREE.Float32BufferAttribute(start, 3))
+    g.setAttribute('aEnd', new THREE.Float32BufferAttribute(end, 3))
+    g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1))
+    g.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1))
+    g.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 1))
+    g.setIndex(index)
+    return g
+  }, [edges, positions])
+
+  const size = useThree((st) => st.size)
+  const uniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+      uResolution: { value: new THREE.Vector2(1, 1) },
+      uWidth: { value: FLOW_WIDTH_PX },
+    }),
+    [],
+  )
+  const mat = useRef<THREE.ShaderMaterial>(null)
+  useFrame(({ clock }) => {
+    const m = mat.current
+    if (!m) return
+    m.uniforms.uTime.value = clock.elapsedTime
+    // 屏幕尺寸的一半，用来把带子宽度换算成像素
+    m.uniforms.uResolution.value.set(size.width / 2, size.height / 2)
   })
 
   return (
-    <points geometry={geometry} frustumCulled={false}>
+    <mesh geometry={geometry} frustumCulled={false}>
       <shaderMaterial
-        vertexShader={meteorVertex}
-        fragmentShader={meteorFragment}
+        ref={mat}
+        vertexShader={flowVertex}
+        fragmentShader={flowFragment}
         uniforms={uniforms}
         transparent
         depthWrite={false}
+        side={THREE.DoubleSide}
         blending={THREE.CustomBlending}
         blendSrc={THREE.OneFactor}
         blendDst={THREE.OneFactor}
       />
-    </points>
+    </mesh>
   )
 }
 
@@ -555,7 +585,7 @@ export default function ThemeGraph3D({
     >
       <Cloud focus={selectedId ? positions.get(selectedId) ?? null : null} hoverCountRef={hoverCountRef}>
         <Links edges={edges} positions={positions} />
-        <Meteors edges={edges} positions={positions} />
+        <FlowLights edges={edges} positions={positions} />
         {nodes.map((nd) => (
           <Ball
             key={nd.id}
