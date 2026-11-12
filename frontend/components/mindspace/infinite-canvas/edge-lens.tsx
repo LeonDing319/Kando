@@ -33,6 +33,12 @@ const HAND_SETTLE_MS = 2000; // 识别到手以后等多久才出现边缘效果
 const HAND_GONE_MS = 1000; // 手离开镜头多久后边缘效果开始消失
 const SPEED_FULL = 3; // 画面每帧移动多少（场景单位）算「最快」
 const HAND_STALE_MS = 250; // 多久没收到手的位置，就改回跟鼠标
+// 光标自己移动也能带动边缘：静止状态下画面不动，全靠这几项让边缘跟着手起波浪
+const CURSOR_SPEED_FULL_PX = 28; // 光标每帧移动多少屏幕点算「最快」
+const CURSOR_ENERGY = 0.8; // 光标移动最多给弯折和彩边加多少力
+const CURSOR_BULGE_BOOST = 0.9; // 光标移动最快时鼓包再高多少（0.9 就是高 90%）
+const WAVE_PX = 16; // 鼓包两侧荡开的波纹最多多高（屏幕点）
+const WAVE_LENGTH_PX = 42; // 波纹一个起伏有多长
 
 const vertex = /* glsl */ `
   varying vec2 vUv;
@@ -62,6 +68,7 @@ const fragment = /* glsl */ `
   uniform float uReach;
   uniform float uFar;
   uniform float uAmount;    // 0 到 1，整体效果强度：只有打开手势才有，开关时渐变
+  uniform float uWave;      // 0 到 1，光标移动多快，越快波纹越明显
   varying vec2 vUv;
 
   vec3 hue(float h) {
@@ -141,6 +148,10 @@ const fragment = /* glsl */ `
     float amp = uPull * mix(uFar, 1.0, nearEdge);
     float sg = uSpread * uDpr * (1.0 + mDist / (600.0 * uDpr));
     float blob = amp * uBulge * uDpr * exp(-along * along / (2.0 * sg * sg));
+    // 波纹：鼓包两侧沿着边荡开一圈圈起伏，往外走、越远越弱，光标停下就慢慢平
+    float wsg = sg * 2.6;
+    float ripple = sin(along / (${WAVE_LENGTH_PX.toFixed(1)} * uDpr) - uTime * 7.0) * exp(-along * along / (2.0 * wsg * wsg));
+    blob += amp * uWave * ${WAVE_PX.toFixed(1)} * uDpr * ripple;
     float e = d - blob;
     float line = exp(-abs(e) / (4.5 * uDpr)) * 0.7;
     float halo = exp(-max(e, 0.0) / (34.0 * uDpr)) * 0.26;
@@ -203,6 +214,7 @@ export function EdgeLens() {
         uSpread: { value: BULGE_SPREAD_PX },
         uReach: { value: MOUSE_REACH_PX },
         uFar: { value: BULGE_FAR },
+        uWave: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -269,7 +281,7 @@ export function EdgeLens() {
   const amount = React.useRef(0);
 
   const lastCam = React.useRef(new THREE.Vector3());
-  const smooth = React.useRef({ energy: 0, pull: 0, mouse: new THREE.Vector2(-9999, -9999) });
+  const smooth = React.useRef({ energy: 0, pull: 0, cursor: 0, mouse: new THREE.Vector2(-9999, -9999), lastM: new THREE.Vector2(-9999, -9999) });
 
   // 优先级 1：接管这一帧的绘制。先把场景画到看不见的画布，再过滤镜画到屏幕
   useFrame((state) => {
@@ -296,12 +308,19 @@ export function EdgeLens() {
     const moved = camera.position.distanceTo(lastCam.current);
     lastCam.current.copy(camera.position);
     const s = smooth.current;
-    const goal = Math.min(1, moved / SPEED_FULL);
-    s.energy += (goal - s.energy) * (goal > s.energy ? 0.25 : 0.07);
 
     // 光标：手在镜头里就跟手，否则跟鼠标；光标在屏幕上时四条边都朝它起伏
     const handFresh = performance.now() - handRaw.current.at < HAND_STALE_MS;
     const m = handFresh ? handRaw.current.pos : mouseRaw.current;
+    // 光标移动速度：涨得快、落得慢，停下后波纹约一秒内平复
+    const cursorMoved = m.x < -999 || s.lastM.x < -999 ? 0 : m.distanceTo(s.lastM);
+    s.lastM.copy(m);
+    const cursorGoal = Math.min(1, cursorMoved / CURSOR_SPEED_FULL_PX);
+    s.cursor += (cursorGoal - s.cursor) * (cursorGoal > s.cursor ? 0.3 : 0.05);
+
+    // 画面动得快或光标动得快，都会加强弯折和彩边，取两者里更强的
+    const goal = Math.max(Math.min(1, moved / SPEED_FULL), s.cursor * CURSOR_ENERGY);
+    s.energy += (goal - s.energy) * (goal > s.energy ? 0.25 : 0.07);
     const pullGoal = m.x < -999 ? 0 : 1;
     s.pull += (pullGoal - s.pull) * 0.08;
     if (s.mouse.x < -999) s.mouse.copy(m);
@@ -314,6 +333,8 @@ export function EdgeLens() {
     );
     u.uEnergy.value = s.energy;
     u.uPull.value = s.pull;
+    u.uWave.value = s.cursor;
+    u.uBulge.value = BULGE_PX * (1 + CURSOR_BULGE_BOOST * s.cursor);
     u.uAmount.value = amount.current;
     u.uDpr.value = dpr;
     u.uTime.value = state.clock.elapsedTime;
