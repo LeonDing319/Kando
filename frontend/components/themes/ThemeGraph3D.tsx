@@ -5,7 +5,7 @@
 
 import { Suspense, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useLoader, type ThreeEvent } from '@react-three/fiber'
-import { Environment, Html, Lightformer, OrbitControls } from '@react-three/drei'
+import { Html, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 
 export type GraphNode = {
@@ -76,8 +76,10 @@ function layout3D(nodes: GraphNode[], edges: GraphEdge[]): Map<string, THREE.Vec
   return new Map(nodes.map((nd, i) => [nd.id, pos[i]]))
 }
 
-// 第二步：把图片贴到球的正面。
-// 球朝镜头那半边正好显示整张图（裁成正方形），边缘会像鱼眼一样弯过去，有立体感。
+// 第二步：水晶球的结构是「里面一颗贴着照片的球 + 外面一层玻璃高光壳」。
+// 照片只铺在内球正面约 140 度的弧面上，比铺满半个球畸变小得多，看得清；
+// 照片不受灯光影响，没有暗面；内球会轻轻左右转，照片在弧面上滑动，立体感就出来了。
+
 // 后端给的是 8000 端口的图片地址，WebGL 贴图跨端口会被浏览器拦，改走前端自己的同源图片通道（Mindspace 也用这条）
 function toSameOrigin(url: string): string {
   return url.replace(/^https?:\/\/[^/]+\/static\/(images|uploads)\//, (_m, kind: string) =>
@@ -85,22 +87,9 @@ function toSameOrigin(url: string): string {
   )
 }
 
-function useSphereTexture(url: string) {
-  const tex = useLoader(THREE.TextureLoader, toSameOrigin(url))
-  return useMemo(() => {
-    const t = tex.clone()
-    const img = t.image as { width: number; height: number }
-    const cw = img.width > img.height ? img.height / img.width : 1
-    const ch = img.height > img.width ? img.width / img.height : 1
-    t.wrapS = THREE.MirroredRepeatWrapping
-    t.repeat.set(cw * 2, ch)
-    t.offset.set(0.5 - cw * 0.5, (1 - ch) / 2)
-    t.colorSpace = THREE.SRGBColorSpace
-    t.anisotropy = 8
-    t.needsUpdate = true
-    return t
-  }, [tex])
-}
+// 照片在球面上铺多大的角度：越大越立体但边缘越弯，越小越平越清楚
+const PHOTO_SPAN_DEG = 140
+const INNER_R = SPHERE_R * 0.9
 
 function nodeHue(id: string): number {
   let h = 0
@@ -108,34 +97,135 @@ function nodeHue(id: string): number {
   return Math.abs(h) % 360
 }
 
-function ImageMaterial({ url }: { url: string }) {
-  const map = useSphereTexture(url)
+const photoVertex = /* glsl */ `
+  varying vec2 vUv;
+  varying float vFacing;
+  void main() {
+    vUv = uv;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vFacing = dot(normalize(normalMatrix * normal), normalize(-mv.xyz));
+    gl_Position = projectionMatrix * mv;
+  }
+`
+// 把球面坐标换算成照片坐标：正面中心对准照片中心，超出照片的部分镜像延续，不留接缝
+const photoFragment = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform vec2 uRepeat;
+  uniform vec2 uOffset;
+  varying vec2 vUv;
+  varying float vFacing;
+  vec2 mirror(vec2 t) { return 1.0 - abs(mod(t, 2.0) - 1.0); }
+  void main() {
+    vec2 t = mirror(vUv * uRepeat + uOffset);
+    vec3 c = texture2D(uMap, t).rgb;
+    // 只在最外圈轻轻压一点点，让球有体积，中间保持原图亮度
+    c *= mix(0.82, 1.0, smoothstep(0.0, 0.35, vFacing));
+    gl_FragColor = vec4(c, 1.0);
+    #include <colorspace_fragment>
+  }
+`
+
+function PhotoSphere({ url }: { url: string }) {
+  const tex = useLoader(THREE.TextureLoader, toSameOrigin(url))
+  const uniforms = useMemo(() => {
+    const map = tex.clone()
+    const img = map.image as { width: number; height: number }
+    const cw = img.width > img.height ? img.height / img.width : 1
+    const ch = img.height > img.width ? img.width / img.height : 1
+    const spanU = PHOTO_SPAN_DEG / 360
+    const spanV = PHOTO_SPAN_DEG / 180
+    const rx = cw / spanU
+    const ry = ch / spanV
+    map.colorSpace = THREE.SRGBColorSpace
+    map.anisotropy = 8
+    map.needsUpdate = true
+    return {
+      uMap: { value: map },
+      uRepeat: { value: new THREE.Vector2(rx, ry) },
+      // 球的正面中心在横向 0.25、纵向 0.5 的位置，对准照片正中
+      uOffset: { value: new THREE.Vector2(0.5 - 0.25 * rx, 0.5 - 0.5 * ry) },
+    }
+  }, [tex])
   return (
-    <meshPhysicalMaterial
-      map={map}
-      roughness={0.32}
-      metalness={0}
-      clearcoat={1}
-      clearcoatRoughness={0.15}
-      envMapIntensity={0.9}
-    />
+    <mesh>
+      <sphereGeometry args={[INNER_R, 96, 64]} />
+      <shaderMaterial vertexShader={photoVertex} fragmentShader={photoFragment} uniforms={uniforms} />
+    </mesh>
   )
 }
 
-// Agent 生成的节点没有图片，用一个会发光的渐变色球表示
-function AgentMaterial({ id }: { id: string }) {
-  const color = useMemo(() => new THREE.Color(`hsl(${nodeHue(id)}, 80%, 62%)`), [id])
+// Agent 生成的节点没有图片，球里放一团会发光的彩色核心
+function AgentCore({ id }: { id: string }) {
+  const color = useMemo(() => new THREE.Color(`hsl(${nodeHue(id)}, 85%, 62%)`), [id])
   return (
-    <meshPhysicalMaterial
-      color={color}
-      emissive={color}
-      emissiveIntensity={0.55}
-      roughness={0.2}
-      clearcoat={1}
-      transmission={0.2}
-    />
+    <mesh>
+      <sphereGeometry args={[SPHERE_R * 0.5, 48, 32]} />
+      <meshBasicMaterial color={color} toneMapped={false} />
+    </mesh>
   )
 }
+
+// 玻璃壳：只往画面上「加光」，不会把里面的照片压暗。
+// 四层光叠在一起：轮廓亮边、左上角一个锐利高光点、同方向一片柔和反光、右下角一圈焦散光
+const glassVertex = /* glsl */ `
+  varying vec3 vN;
+  varying vec3 vV;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalize(normalMatrix * normal);
+    vV = normalize(-mv.xyz);
+    gl_Position = projectionMatrix * mv;
+  }
+`
+const glassFragment = /* glsl */ `
+  uniform vec3 uRim;
+  uniform float uRimStrength;
+  varying vec3 vN;
+  varying vec3 vV;
+  void main() {
+    vec3 n = normalize(vN);
+    vec3 v = normalize(vV);
+    float ndv = clamp(dot(n, v), 0.0, 1.0);
+    float rim = pow(1.0 - ndv, 2.6) * uRimStrength;
+
+    vec3 L = normalize(vec3(-0.55, 0.65, 0.6));
+    vec3 h = normalize(L + v);
+    float glint = pow(max(dot(n, h), 0.0), 260.0) * 2.2;
+    float sheen = pow(max(dot(n, h), 0.0), 18.0) * 0.12;
+
+    vec3 C = normalize(vec3(0.45, -0.7, 0.35));
+    float caustic = pow(max(dot(n, C), 0.0), 7.0) * 0.28;
+
+    vec3 col = uRim * rim + vec3(1.0) * (glint + sheen) + vec3(0.85, 0.92, 1.0) * caustic;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`
+
+function GlassShell({ selected }: { selected: boolean }) {
+  const uniforms = useMemo(
+    () => ({
+      uRim: { value: new THREE.Color(selected ? '#f6c453' : '#d6e4ff') },
+      uRimStrength: { value: selected ? 1.8 : 0.85 },
+    }),
+    [selected],
+  )
+  return (
+    <mesh key={selected ? 'on' : 'off'}>
+      <sphereGeometry args={[SPHERE_R, 96, 64]} />
+      <shaderMaterial
+        vertexShader={glassVertex}
+        fragmentShader={glassFragment}
+        uniforms={uniforms}
+        transparent
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </mesh>
+  )
+}
+
+const sway = new THREE.Euler()
+const swayQ = new THREE.Quaternion()
 
 function Ball({
   node,
@@ -149,18 +239,23 @@ function Ball({
   onSelect: (id: string) => void
 }) {
   const group = useRef<THREE.Group>(null)
+  const inner = useRef<THREE.Group>(null)
   const [hovered, setHovered] = useState(false)
   const phase = useMemo(() => nodeHue(node.id) / 57, [node.id])
 
-  // 每一帧：球的正面转向镜头，轻轻上下浮动，悬停或选中时放大一点
+  // 每一帧：整颗球大体朝向镜头，里面的照片球再轻轻左右上下摆，轻轻浮动，悬停或选中时放大一点
   useFrame(({ camera, clock }, dt) => {
     const g = group.current
     if (!g) return
+    const t = clock.elapsedTime
     g.quaternion.copy(camera.quaternion)
-    g.position.set(position.x, position.y + Math.sin(clock.elapsedTime * 0.8 + phase) * 0.05, position.z)
+    g.position.set(position.x, position.y + Math.sin(t * 0.8 + phase) * 0.05, position.z)
     const target = hovered || selected ? 1.18 : 1
-    const s = THREE.MathUtils.damp(g.scale.x, target, 8, dt)
-    g.scale.setScalar(s)
+    g.scale.setScalar(THREE.MathUtils.damp(g.scale.x, target, 8, dt))
+    if (inner.current) {
+      sway.set(Math.sin(t * 0.27 + phase * 1.3) * 0.14, Math.sin(t * 0.35 + phase) * 0.38, 0)
+      inner.current.quaternion.slerp(swayQ.setFromEuler(sway), 0.2)
+    }
   })
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
@@ -169,10 +264,21 @@ function Ball({
     onSelect(node.id)
   }
 
-  const isAgent = node.type === 'agent_expansion'
+  const isAgent = node.type === 'agent_expansion' || !node.preview_url
 
   return (
     <group ref={group} position={position}>
+      <group ref={inner}>
+        {isAgent ? (
+          <AgentCore id={node.id} />
+        ) : (
+          <Suspense fallback={null}>
+            <PhotoSphere url={node.preview_url!} />
+          </Suspense>
+        )}
+      </group>
+
+      {/* 这层看不见的球只负责接鼠标：点击、悬停 */}
       <mesh
         onClick={handleClick}
         onPointerOver={(e) => {
@@ -185,23 +291,11 @@ function Ball({
           document.body.style.cursor = ''
         }}
       >
-        <sphereGeometry args={[SPHERE_R, 64, 48]} />
-        {isAgent || !node.preview_url ? (
-          <AgentMaterial id={node.id} />
-        ) : (
-          <Suspense fallback={<meshStandardMaterial color="#333" />}>
-            <ImageMaterial url={node.preview_url} />
-          </Suspense>
-        )}
+        <sphereGeometry args={[SPHERE_R, 24, 16]} />
+        <meshBasicMaterial visible={false} />
       </mesh>
 
-      {/* 选中时外面套一圈金色光边 */}
-      {selected && (
-        <mesh scale={1.07}>
-          <sphereGeometry args={[SPHERE_R, 48, 32]} />
-          <meshBasicMaterial color="#f6c453" side={THREE.BackSide} />
-        </mesh>
-      )}
+      <GlassShell selected={selected} />
 
       {hovered && node.title && (
         <Html position={[0, -SPHERE_R - 0.18, 0]} center style={{ pointerEvents: 'none' }}>
@@ -256,17 +350,6 @@ export default function ThemeGraph3D({
       gl={{ alpha: true, antialias: true }}
       onPointerMissed={onBackgroundClick}
     >
-      <ambientLight intensity={0.35} />
-      <directionalLight position={[4, 5, 6]} intensity={1.4} />
-      <directionalLight position={[-5, -2, -4]} intensity={0.4} color="#8fa8ff" />
-
-      {/* 用几块虚拟灯板做反射环境，球面上会出现柔和的高光，不需要下载外部贴图 */}
-      <Environment resolution={256}>
-        <Lightformer form="rect" intensity={2.2} position={[0, 4, 5]} scale={[8, 3, 1]} />
-        <Lightformer form="rect" intensity={0.8} color="#9db4ff" position={[-6, 0, 2]} scale={[3, 6, 1]} />
-        <Lightformer form="ring" intensity={1.2} color="#ffd6f0" position={[6, -2, 3]} scale={3} />
-      </Environment>
-
       <Links edges={edges} positions={positions} />
       {nodes.map((nd) => (
         <Ball
@@ -281,6 +364,8 @@ export default function ThemeGraph3D({
       <OrbitControls
         enablePan={false}
         enableDamping
+        dampingFactor={0.06}
+        rotateSpeed={0.7}
         autoRotate
         autoRotateSpeed={0.6}
         minDistance={4}

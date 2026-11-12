@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import ThemeGraph3D from './ThemeGraph3D'
 
 type Material = {
@@ -250,9 +251,18 @@ export default function ThemeGraphCard({
     if (e.target === e.currentTarget) onClose()
   }
 
-  return (
+  // 弹窗直接挂到页面最外层：主题页外层有渐显动画，会让玻璃的模糊失效
+  return createPortal(
     <div className="graphcard_overlay" onClick={handleBackdropClick}>
-      <div className="graphcard_card" role="dialog" aria-label={themeName}>
+      <div
+        className="graphcard_card"
+        role="dialog"
+        aria-label={themeName}
+        style={{
+          backdropFilter: 'blur(22px) saturate(100%)',
+          WebkitBackdropFilter: 'blur(22px) saturate(100%)',
+        }}
+      >
         <button
           type="button"
           className="graphcard_close"
@@ -472,6 +482,7 @@ export default function ThemeGraphCard({
           )}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
