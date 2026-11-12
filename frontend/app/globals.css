@@ -960,7 +960,7 @@ a {
 }
 
 .graphcard_detail_title {
-  font-size: 21.1px;
+  font-size: 27.4px;
   color: var(--glass-text-bright);
   line-height: 1.3;
   word-break: break-word;
@@ -973,7 +973,7 @@ a {
 }
 
 .graphcard_detail_body {
-  font-size: 13.2px; /* title 21.1px / 1.618 golden ratio */
+  font-size: 17.2px; /* title 27.4px / 1.618 golden ratio, slightly rounded up */
   color: var(--glass-text-bright);
   line-height: 1.75;
   white-space: pre-wrap;
