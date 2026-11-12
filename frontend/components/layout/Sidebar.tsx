@@ -8,7 +8,7 @@ import { isOnboardingActive } from '@/components/mindspace/infinite-canvas/onboa
 const PHASE_TWO_EVENT = 'kando:phase-two-start'
 const PHASE_TWO_MS = 2000
 
-type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand' | 'hand' | 'eye' | 'eyeOff'
+type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand' | 'hand'
 
 const navItems: { href: string; label: string; icon: IconName }[] = [
   { href: '/upload', label: 'Upload', icon: 'plus' },
@@ -63,22 +63,6 @@ function Icon({ name }: { name: IconName }) {
           <path d="M12 9V5a1 1 0 0 1 2 0v7c0 2.2-1.8 4-4 4H8c-1.1 0-2.1-.6-2.7-1.5L3 11c-.4-.6-.2-1.4.4-1.7.5-.3 1.2-.2 1.5.3L6 11" />
         </svg>
       )
-    case 'eye':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" xmlns="http://www.w3.org/2000/svg">
-          <path d="M1.5 9s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5S1.5 9 1.5 9z" />
-          <circle cx="9" cy="9" r="2.2" />
-        </svg>
-      )
-    case 'eyeOff':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" xmlns="http://www.w3.org/2000/svg">
-          <path d="M3 3l12 12" />
-          <path d="M6.2 5.7C4.1 6.9 2.5 9 2.5 9s2.7 5 7.5 5c1.4 0 2.6-.4 3.6-1" />
-          <path d="M8 4.1c.3 0 .6-.1 1-.1 4.8 0 7.5 5 7.5 5s-.6 1-1.7 2.2" />
-          <path d="M10.6 10.6a2.2 2.2 0 0 1-3.1-3.1" />
-        </svg>
-      )
     default:
       return null
   }
@@ -103,13 +87,6 @@ export default function Sidebar() {
   const classes = ['sidebar']
   if (collapsed) classes.push('collapsed')
   if (hidden) classes.push('hidden')
-
-  const [mindOff, setMindOff] = useState(false)
-  const toggleMind = () => {
-    const next = !mindOff
-    setMindOff(next)
-    window.dispatchEvent(new CustomEvent('kando:mindspace-toggle', { detail: { hidden: next } }))
-  }
 
   const [handEnabled, setHandEnabled] = useState(false)
   // 手势也可能被别处关掉（握拳 3 秒倒计时），按钮文字跟着变
@@ -161,17 +138,6 @@ export default function Sidebar() {
           </Link>
         )
       })}
-      <button
-        type="button"
-        className="sidebar-item"
-        onClick={toggleMind}
-        aria-label={mindOff ? 'Show Mindspace' : 'Hide Mindspace'}
-      >
-        <span className="sidebar-item-icon">
-          <Icon name={mindOff ? 'eyeOff' : 'eye'} />
-        </span>
-        <span className="sidebar-item-label">{mindOff ? 'Mind off' : 'Mind on'}</span>
-      </button>
       <button
         type="button"
         className="sidebar-item"

@@ -7,12 +7,10 @@ import type { MediaItem } from './infinite-canvas/types'
 
 const SHOW_PATHS = new Set(['/'])
 const MEDIA_CHANGED_EVENT = 'kando:media-changed'
-const TOGGLE_EVENT = 'kando:mindspace-toggle'
 
 export default function MindspaceLayer() {
   const pathname = usePathname()
   const [media, setMedia] = useState<MediaItem[]>([])
-  const [hidden, setHidden] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -28,20 +26,14 @@ export default function MindspaceLayer() {
     }
     load()
     const onChanged = () => load()
-    const onToggle = (e: Event) => {
-      const detail = (e as CustomEvent<{ hidden: boolean }>).detail
-      setHidden(!!detail?.hidden)
-    }
     window.addEventListener(MEDIA_CHANGED_EVENT, onChanged)
-    window.addEventListener(TOGGLE_EVENT, onToggle)
     return () => {
       cancelled = true
       window.removeEventListener(MEDIA_CHANGED_EVENT, onChanged)
-      window.removeEventListener(TOGGLE_EVENT, onToggle)
     }
   }, [])
 
-  const visible = SHOW_PATHS.has(pathname) && !hidden
+  const visible = SHOW_PATHS.has(pathname)
 
   return (
     <div
