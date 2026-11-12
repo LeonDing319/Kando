@@ -1,8 +1,9 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import ThemeGraphCard from '@/components/themes/ThemeGraphCard'
+import { preloadThemePhotos } from '@/components/themes/ThemeGraph3D'
 
 export type Material = {
   id: number | string
@@ -73,6 +74,14 @@ export default function ThemesClient({
   }
 
   const total = initialData?.length ?? null
+
+  // 一进主题页就提前加载所有主题的照片，点开哪个主题都不用等
+  useEffect(() => {
+    if (!initialData) return
+    preloadThemePhotos(
+      initialData.flatMap((t) => t.materials.map((m) => m.preview_url).filter((u): u is string => !!u)),
+    )
+  }, [initialData])
 
   return (
     <main className={closing ? 'themes_root closing' : 'themes_root'}>

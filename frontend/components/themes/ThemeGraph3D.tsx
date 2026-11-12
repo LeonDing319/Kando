@@ -94,6 +94,11 @@ function toSameOrigin(url: string): string {
   )
 }
 
+// 进主题页就在后台把所有主题的照片提前加载进缓存，点开图谱时照片已经在了，不会先看到空球
+export function preloadThemePhotos(urls: string[]) {
+  if (urls.length) useLoader.preload(THREE.TextureLoader, urls.map(toSameOrigin))
+}
+
 // 照片在球面上铺多大的角度：越大越立体但边缘越弯，越小越平越清楚
 const PHOTO_SPAN_DEG = 140
 const INNER_R = SPHERE_R * 0.9
@@ -316,9 +321,7 @@ function Ball({
         {isAgent ? (
           <AgentCore id={node.id} />
         ) : (
-          <Suspense fallback={null}>
-            <PhotoSphere url={node.preview_url!} />
-          </Suspense>
+          <PhotoSphere url={node.preview_url!} />
         )}
       </group>
 
@@ -583,6 +586,8 @@ export default function ThemeGraph3D({
       gl={{ alpha: true, antialias: true }}
       onPointerMissed={onBackgroundClick}
     >
+      {/* 等所有照片都加载好，整团球连同照片一起出现，不会先露出空的玻璃球 */}
+      <Suspense fallback={null}>
       <Cloud focus={selectedId ? positions.get(selectedId) ?? null : null} hoverCountRef={hoverCountRef}>
         <Links edges={edges} positions={positions} />
         <FlowLights edges={edges} positions={positions} />
@@ -597,6 +602,7 @@ export default function ThemeGraph3D({
           />
         ))}
       </Cloud>
+      </Suspense>
 
       <OrbitControls
         enablePan={false}
