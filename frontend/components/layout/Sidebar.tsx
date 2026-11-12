@@ -4,12 +4,11 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { isOnboardingActive } from '@/components/mindspace/infinite-canvas/onboarding-flag'
-import { MUSIC_STATE_EVENT, MUSIC_TOGGLE_EVENT } from '@/components/layout/BackgroundMusic'
 
 const PHASE_TWO_EVENT = 'kando:phase-two-start'
 const PHASE_TWO_MS = 2000
 
-type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand' | 'hand' | 'music'
+type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand' | 'hand'
 
 const navItems: { href: string; label: string; icon: IconName }[] = [
   { href: '/upload', label: 'Upload', icon: 'plus' },
@@ -64,14 +63,6 @@ function Icon({ name }: { name: IconName }) {
           <path d="M12 9V5a1 1 0 0 1 2 0v7c0 2.2-1.8 4-4 4H8c-1.1 0-2.1-.6-2.7-1.5L3 11c-.4-.6-.2-1.4.4-1.7.5-.3 1.2-.2 1.5.3L6 11" />
         </svg>
       )
-    case 'music':
-      return (
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" xmlns="http://www.w3.org/2000/svg">
-          <path d="M7 13.5V4l8-1.5V12" />
-          <circle cx="5" cy="13.5" r="2" />
-          <circle cx="13" cy="12" r="2" />
-        </svg>
-      )
     default:
       return null
   }
@@ -109,15 +100,6 @@ export default function Sidebar() {
     setHandEnabled(next)
     window.dispatchEvent(new CustomEvent('kando-hand-toggle', { detail: { enabled: next } }))
   }
-
-  // 背景音乐开关，按钮亮着表示正在放
-  const [musicOn, setMusicOn] = useState(true)
-  useEffect(() => {
-    const onState = (e: Event) => setMusicOn(!!(e as CustomEvent<{ on: boolean }>).detail?.on)
-    window.addEventListener(MUSIC_STATE_EVENT, onState)
-    return () => window.removeEventListener(MUSIC_STATE_EVENT, onState)
-  }, [])
-  const toggleMusic = () => window.dispatchEvent(new CustomEvent(MUSIC_TOGGLE_EVENT))
 
   const [phaseTwoStarted, setPhaseTwoStarted] = useState(() => !isOnboardingActive())
   useEffect(() => {
@@ -166,18 +148,6 @@ export default function Sidebar() {
           <Icon name="hand" />
         </span>
         <span className="sidebar-item-label">{handEnabled ? 'Hand off' : 'Hand on'}</span>
-      </button>
-      <button
-        type="button"
-        className={musicOn ? 'sidebar-item active' : 'sidebar-item'}
-        onClick={toggleMusic}
-        aria-label={musicOn ? 'Turn music off' : 'Turn music on'}
-        aria-pressed={musicOn}
-      >
-        <span className="sidebar-item-icon">
-          <Icon name="music" />
-        </span>
-        <span className="sidebar-item-label">Music</span>
       </button>
       <div className="sidebar-divider" />
       <button
