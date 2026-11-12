@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import localFont from 'next/font/local'
 import './globals.css'
 import Sidebar from '@/components/layout/Sidebar'
+import BackgroundMusic from '@/components/layout/BackgroundMusic'
 import MindspaceLayer from '@/components/mindspace/MindspaceLayer'
 import BackgroundGui from '@/components/mindspace/BackgroundGui'
 import HandTracker from '@/components/gesture/HandTracker'
@@ -38,6 +39,7 @@ export default function RootLayout({
         <iframe className="background-iframe" src="/background.html" title="background" />
         <OnboardingChoreographer />
         <Sidebar />
+        <BackgroundMusic />
         <MindspaceLayer />
         <BackgroundGui />
         <HandTracker />
