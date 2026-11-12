@@ -1,11 +1,11 @@
 'use client'
 
-// 主题图谱的 3D 版本：每张图是一个会反光的球，球之间按相似关系连线，整团慢慢自转。
-// 球永远把图片那一面朝向镜头，所以转起来也能看清缩略图。
+// 主题图谱的 3D 版本：每张图是一颗水晶球，球之间按相似关系连线，线上偶尔有光点像流星一样滑过，
+// 整团忽快忽慢、方向飘忽地自己转。球永远把照片那一面朝向镜头，所以转起来也能看清缩略图。
 
 import { Suspense, useMemo, useRef, useState } from 'react'
-import { Canvas, useFrame, useLoader, type ThreeEvent } from '@react-three/fiber'
-import { Html, OrbitControls } from '@react-three/drei'
+import { Canvas, useFrame, useLoader, useThree, type ThreeEvent } from '@react-three/fiber'
+import { Html, Line, OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 
 export type GraphNode = {
@@ -15,14 +15,15 @@ export type GraphNode = {
   title: string
 }
 
-export type GraphEdge = { source: string; target: string }
+export type GraphEdge = { source: string; target: string; similarity: number }
 
 const SPHERE_R = 0.42
-const CLOUD_R = 2.4
+const CLOUD_R = 2.52
 const CLICK_MOVE_PX = 5
 
 // 第一步：算每个球在空间里的位置。
 // 先把球均匀撒在一个球面上，再反复做三件事：球和球互相推开，有连线的互相拉近，所有球往中心收一点。
+// 连线的理想长度看相似度：越像的两张靠得越近，不太像的离得远一些，画面就有疏有密。
 function layout3D(nodes: GraphNode[], edges: GraphEdge[]): Map<string, THREE.Vector3> {
   const n = nodes.length
   const pos = nodes.map((_, i) => {
@@ -32,9 +33,15 @@ function layout3D(nodes: GraphNode[], edges: GraphEdge[]): Map<string, THREE.Vec
     return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(CLOUD_R)
   })
   const index = new Map(nodes.map((nd, i) => [nd.id, i]))
+  const sims = edges.map((e) => e.similarity)
+  const lo = Math.min(...sims)
+  const hi = Math.max(...sims)
   const pairs = edges
-    .map((e) => [index.get(e.source), index.get(e.target)] as const)
-    .filter((p): p is readonly [number, number] => p[0] !== undefined && p[1] !== undefined)
+    .map((e) => {
+      const t = hi > lo ? (e.similarity - lo) / (hi - lo) : 0.5
+      return [index.get(e.source), index.get(e.target), 1.2 + (1 - t) * 1.4] as const
+    })
+    .filter((p): p is readonly [number, number, number] => p[0] !== undefined && p[1] !== undefined)
 
   const tmp = new THREE.Vector3()
   for (let step = 0; step < 300; step++) {
@@ -48,10 +55,10 @@ function layout3D(nodes: GraphNode[], edges: GraphEdge[]): Map<string, THREE.Vec
         move[j].sub(tmp)
       }
     }
-    for (const [a, b] of pairs) {
+    for (const [a, b, rest] of pairs) {
       tmp.subVectors(pos[b], pos[a])
       const d = tmp.length()
-      tmp.multiplyScalar(((d - 1.6) / Math.max(d, 0.01)) * 0.08)
+      tmp.multiplyScalar(((d - rest) / Math.max(d, 0.01)) * 0.08)
       move[a].add(tmp)
       move[b].sub(tmp)
     }
@@ -166,7 +173,7 @@ function AgentCore({ id }: { id: string }) {
 }
 
 // 玻璃壳：只往画面上「加光」，不会把里面的照片压暗。
-// 四层光叠在一起：轮廓亮边、左上角一个锐利高光点、同方向一片柔和反光、右下角一圈焦散光
+// 几层光叠在一起：轮廓亮边、左上一道弯曲长条高光、右下一道淡反光条、一片柔和反光、底部焦散光
 const glassVertex = /* glsl */ `
   varying vec3 vN;
   varying vec3 vV;
@@ -180,6 +187,7 @@ const glassVertex = /* glsl */ `
 const glassFragment = /* glsl */ `
   uniform vec3 uRim;
   uniform float uRimStrength;
+  uniform float uGlow;
   varying vec3 vN;
   varying vec3 vV;
   void main() {
@@ -188,37 +196,68 @@ const glassFragment = /* glsl */ `
     float ndv = clamp(dot(n, v), 0.0, 1.0);
     float rim = pow(1.0 - ndv, 2.6) * uRimStrength;
 
+    // 高光不再是一个圆点，而是沿着球面弯曲的长条，像柔光箱照在玻璃球上的倒影。
+    // p 是球面上这一点在画面里离球心的方向和距离：角度决定高光在哪一边，距离决定贴着多靠外的一圈
+    vec2 p = n.xy;
+    float r = length(p);
+    float ang = atan(p.y, p.x);
+    float front = step(0.0, n.z);
+
+    // 左上方一道主高光长条
+    float mainArc = (1.0 - smoothstep(0.35, 0.85, abs(ang - 2.3)))
+                  * (1.0 - smoothstep(0.025, 0.1, abs(r - 0.74)));
+    // 右下方一道淡一些的反光长条，让球有前后两面的厚度感
+    float backArc = (1.0 - smoothstep(0.3, 0.7, abs(ang + 0.8)))
+                  * (1.0 - smoothstep(0.015, 0.06, abs(r - 0.88)));
+
     vec3 L = normalize(vec3(-0.55, 0.65, 0.6));
-    vec3 h = normalize(L + v);
-    float glint = pow(max(dot(n, h), 0.0), 260.0) * 2.2;
-    float sheen = pow(max(dot(n, h), 0.0), 18.0) * 0.12;
+    float sheen = pow(max(dot(n, normalize(L + v)), 0.0), 14.0) * 0.1;
 
     vec3 C = normalize(vec3(0.45, -0.7, 0.35));
-    float caustic = pow(max(dot(n, C), 0.0), 7.0) * 0.28;
+    float caustic = pow(max(dot(n, C), 0.0), 7.0) * 0.22;
 
-    vec3 col = uRim * rim + vec3(1.0) * (glint + sheen) + vec3(0.85, 0.92, 1.0) * caustic;
-    gl_FragColor = vec4(col, 1.0);
+    // 选中时：整颗球泛起一层白光，边缘更亮，强度随时间一闪一闪
+    float glowRim = pow(1.0 - ndv, 1.8) * 1.6;
+    vec3 col = vec3(1.0) * uGlow * (0.18 + glowRim)
+             + uRim * rim
+             + vec3(1.0) * (mainArc * 1.15 + sheen) * front
+             + vec3(0.85, 0.92, 1.0) * (backArc * 0.45 + caustic) * front;
+    // 透明度跟着亮度走：没有光的地方完全透明，不会把网页背景挡成黑色
+    gl_FragColor = vec4(col, clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0));
   }
 `
 
 function GlassShell({ selected }: { selected: boolean }) {
   const uniforms = useMemo(
     () => ({
-      uRim: { value: new THREE.Color(selected ? '#f6c453' : '#d6e4ff') },
-      uRimStrength: { value: selected ? 1.8 : 0.85 },
+      uRim: { value: new THREE.Color('#d6e4ff') },
+      uRimStrength: { value: 0.85 },
+      uGlow: { value: 0 },
     }),
-    [selected],
+    [],
   )
+  const mat = useRef<THREE.ShaderMaterial>(null)
+  // 选中后白光呼吸闪烁；取消选中时白光慢慢退掉
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime
+    const flicker = 0.55 + 0.3 * Math.sin(t * 3.2) + 0.15 * Math.sin(t * 7.3)
+    const target = selected ? flicker : 0
+    const glow = mat.current?.uniforms.uGlow
+    if (glow) glow.value = THREE.MathUtils.damp(glow.value, target, 6, dt)
+  })
   return (
-    <mesh key={selected ? 'on' : 'off'}>
+    <mesh>
       <sphereGeometry args={[SPHERE_R, 96, 64]} />
       <shaderMaterial
+        ref={mat}
         vertexShader={glassVertex}
         fragmentShader={glassFragment}
         uniforms={uniforms}
         transparent
         depthWrite={false}
-        blending={THREE.AdditiveBlending}
+        blending={THREE.CustomBlending}
+        blendSrc={THREE.OneFactor}
+        blendDst={THREE.OneFactor}
       />
     </mesh>
   )
@@ -226,6 +265,7 @@ function GlassShell({ selected }: { selected: boolean }) {
 
 const sway = new THREE.Euler()
 const swayQ = new THREE.Quaternion()
+const parentQ = new THREE.Quaternion()
 
 function Ball({
   node,
@@ -248,7 +288,9 @@ function Ball({
     const g = group.current
     if (!g) return
     const t = clock.elapsedTime
-    g.quaternion.copy(camera.quaternion)
+    // 整团在转，所以要先抵消外层的旋转，球才能始终正对镜头
+    g.parent?.getWorldQuaternion(parentQ)
+    g.quaternion.copy(parentQ.invert().multiply(camera.quaternion))
     g.position.set(position.x, position.y + Math.sin(t * 0.8 + phase) * 0.05, position.z)
     const target = hovered || selected ? 1.18 : 1
     g.scale.setScalar(THREE.MathUtils.damp(g.scale.x, target, 8, dt))
@@ -306,26 +348,171 @@ function Ball({
   )
 }
 
-// 连线：一条条半透明细线，球浮动幅度很小，线就固定在球的中心位置
+// 连线：比默认的 1 像素细线稍粗一点
 function Links({ edges, positions }: { edges: GraphEdge[]; positions: Map<string, THREE.Vector3> }) {
-  const geometry = useMemo(() => {
-    const pts: number[] = []
+  const points = useMemo(() => {
+    const pts: THREE.Vector3[] = []
     for (const e of edges) {
       const a = positions.get(e.source)
       const b = positions.get(e.target)
-      if (!a || !b) continue
-      pts.push(a.x, a.y, a.z, b.x, b.y, b.z)
+      if (a && b) pts.push(a, b)
     }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
-    return g
+    return pts
   }, [edges, positions])
+  if (points.length === 0) return null
+  return <Line points={points} segments color="#ffffff" lineWidth={1.15} transparent opacity={0.4} depthWrite={false} />
+}
+
+// 流星：每条线隔一段随机的时间，会有一颗淡淡的光点带着小尾巴从一头滑到另一头，像信号在传递
+const TAIL = 7
+const TAIL_GAP = 0.03
+const METEOR_GAP_MIN = 12
+const METEOR_GAP_RAND = 20
+
+const meteorVertex = /* glsl */ `
+  attribute float aAlpha;
+  attribute float aSize;
+  uniform float uScale;
+  varying float vAlpha;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vAlpha = aAlpha;
+    gl_PointSize = aSize * uScale / -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`
+const meteorFragment = /* glsl */ `
+  varying float vAlpha;
+  void main() {
+    vec2 d = gl_PointCoord - 0.5;
+    float glow = exp(-dot(d, d) * 18.0);
+    float a = glow * vAlpha;
+    gl_FragColor = vec4(vec3(0.82, 0.9, 1.0) * a, a);
+  }
+`
+
+type MeteorState = { start: number; dur: number; reverse: boolean }
+
+function Meteors({ edges, positions }: { edges: GraphEdge[]; positions: Map<string, THREE.Vector3> }) {
+  const segs = useMemo(
+    () =>
+      edges
+        .map((e) => [positions.get(e.source), positions.get(e.target)] as const)
+        .filter((p): p is readonly [THREE.Vector3, THREE.Vector3] => !!p[0] && !!p[1]),
+    [edges, positions],
+  )
+  const states = useRef<MeteorState[]>([])
+  const geometry = useMemo(() => {
+    const count = segs.length * TAIL
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+    g.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(count), 1))
+    g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(count), 1))
+    return g
+  }, [segs])
+  const size = useThree((st) => st.size.height)
+  const dpr = useThree((st) => st.viewport.dpr)
+  const uniforms = useMemo(
+    () => ({ uScale: { value: (size * dpr) / (2 * Math.tan((45 * Math.PI) / 360)) } }),
+    [size, dpr],
+  )
+  const tmp = useMemo(() => new THREE.Vector3(), [])
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    const list = states.current
+    // 第一次进来：给每条线排一个随机的首次出发时间，避免一起亮
+    while (list.length < segs.length) {
+      list.push({ start: t + Math.random() * METEOR_GAP_RAND, dur: 1.4 + Math.random(), reverse: Math.random() < 0.5 })
+    }
+    const pos = geometry.getAttribute('position') as THREE.BufferAttribute
+    const alpha = geometry.getAttribute('aAlpha') as THREE.BufferAttribute
+    const sz = geometry.getAttribute('aSize') as THREE.BufferAttribute
+    segs.forEach(([a, b], i) => {
+      const st = list[i]
+      let p = (t - st.start) / st.dur
+      // 这一颗走完了：排下一颗，随机方向，间隔几秒到十几秒
+      if (p > 1 + TAIL * TAIL_GAP) {
+        st.start = t + METEOR_GAP_MIN + Math.random() * METEOR_GAP_RAND
+        st.dur = 1.4 + Math.random()
+        st.reverse = Math.random() < 0.5
+        p = -1
+      }
+      // 头尾淡入淡出，中段最亮
+      const fade = Math.sin(Math.PI * THREE.MathUtils.clamp(p, 0, 1))
+      for (let k = 0; k < TAIL; k++) {
+        const idx = i * TAIL + k
+        const q = p - k * TAIL_GAP
+        const on = p >= 0 && q >= 0 && q <= 1
+        const along = st.reverse ? 1 - q : q
+        tmp.lerpVectors(a, b, THREE.MathUtils.clamp(along, 0, 1))
+        pos.setXYZ(idx, tmp.x, tmp.y, tmp.z)
+        alpha.setX(idx, on ? fade * 0.45 * Math.pow(1 - k / TAIL, 1.8) : 0)
+        sz.setX(idx, 0.07 * (1 - (k / TAIL) * 0.5))
+      }
+    })
+    pos.needsUpdate = true
+    alpha.needsUpdate = true
+    sz.needsUpdate = true
+  })
 
   return (
-    <lineSegments geometry={geometry}>
-      <lineBasicMaterial color="#ffffff" transparent opacity={0.22} depthWrite={false} />
-    </lineSegments>
+    <points geometry={geometry} frustumCulled={false}>
+      <shaderMaterial
+        vertexShader={meteorVertex}
+        fragmentShader={meteorFragment}
+        uniforms={uniforms}
+        transparent
+        depthWrite={false}
+        blending={THREE.CustomBlending}
+        blendSrc={THREE.OneFactor}
+        blendDst={THREE.OneFactor}
+      />
+    </points>
   )
+}
+
+// 整团的自转：不再匀速绕一根轴转，而是转轴自己慢慢飘，速度一阵快一阵慢，像有人时不时轻推一下。
+// 选中某颗球时停下自转，整团平滑地转过来，把这颗球送到正对镜头的最前面
+const spinAxis = new THREE.Vector3()
+const spinQ = new THREE.Quaternion()
+const worldPos = new THREE.Vector3()
+const toCamera = new THREE.Vector3()
+const turnQ = new THREE.Quaternion()
+
+function Cloud({ focus, children }: { focus: THREE.Vector3 | null; children: React.ReactNode }) {
+  const group = useRef<THREE.Group>(null)
+  const target = useRef<THREE.Quaternion | null>(null)
+  const lastFocus = useRef<THREE.Vector3 | null>(null)
+
+  useFrame(({ clock, camera }, dt) => {
+    const g = group.current
+    if (!g) return
+    const step = Math.min(dt, 0.05)
+
+    if (focus && focus.lengthSq() > 1e-6) {
+      // 刚选中（或换了一颗）：算出「把这颗球转到镜头方向」需要的整体朝向，只算一次
+      if (lastFocus.current !== focus) {
+        lastFocus.current = focus
+        worldPos.copy(focus).applyQuaternion(g.quaternion).normalize()
+        toCamera.copy(camera.position).normalize()
+        turnQ.setFromUnitVectors(worldPos, toCamera)
+        target.current = turnQ.clone().multiply(g.quaternion)
+      }
+      if (target.current) g.quaternion.slerp(target.current, 1 - Math.exp(-4 * step))
+      return
+    }
+
+    lastFocus.current = null
+    target.current = null
+    const t = clock.elapsedTime
+    spinAxis.set(Math.sin(t * 0.13) * 0.9, 1, Math.sin(t * 0.09 + 1.3) * 0.8).normalize()
+    // 平时很慢，隔一阵会有一次加速再缓缓慢下来
+    const burst = Math.pow(Math.max(0, Math.sin(t * 0.42 + Math.sin(t * 0.17) * 1.8)), 6)
+    const speed = 0.06 + burst * 0.75
+    g.quaternion.premultiply(spinQ.setFromAxisAngle(spinAxis, speed * step))
+  })
+  return <group ref={group}>{children}</group>
 }
 
 export default function ThemeGraph3D({
@@ -350,24 +537,25 @@ export default function ThemeGraph3D({
       gl={{ alpha: true, antialias: true }}
       onPointerMissed={onBackgroundClick}
     >
-      <Links edges={edges} positions={positions} />
-      {nodes.map((nd) => (
-        <Ball
-          key={nd.id}
-          node={nd}
-          position={positions.get(nd.id)!}
-          selected={selectedId === nd.id}
-          onSelect={onSelect}
-        />
-      ))}
+      <Cloud focus={selectedId ? positions.get(selectedId) ?? null : null}>
+        <Links edges={edges} positions={positions} />
+        <Meteors edges={edges} positions={positions} />
+        {nodes.map((nd) => (
+          <Ball
+            key={nd.id}
+            node={nd}
+            position={positions.get(nd.id)!}
+            selected={selectedId === nd.id}
+            onSelect={onSelect}
+          />
+        ))}
+      </Cloud>
 
       <OrbitControls
         enablePan={false}
         enableDamping
         dampingFactor={0.06}
         rotateSpeed={0.7}
-        autoRotate
-        autoRotateSpeed={0.6}
         minDistance={4}
         maxDistance={14}
       />

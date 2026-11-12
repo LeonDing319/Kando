@@ -960,22 +960,22 @@ a {
 }
 
 .graphcard_detail_title {
-  font-size: 18px;
+  font-size: 16px;
   color: var(--glass-text-bright);
   line-height: 1.3;
   word-break: break-word;
 }
 
 .graphcard_detail_date {
-  font-size: 12px;
+  font-size: 10px;
   color: var(--glass-text-dim);
   letter-spacing: 0.16em;
 }
 
 .graphcard_detail_body {
-  font-size: 14px;
+  font-size: 10px; /* title 16px / 1.618 golden ratio */
   color: var(--glass-text-bright);
-  line-height: 1.6;
+  line-height: 1.75;
   white-space: pre-wrap;
   word-break: break-word;
 }

@@ -31,7 +31,8 @@ const EXPAND_STAGES: { delay: number; text: string }[] = [
   { delay: 28000, text: 'Generating new perspective…' },
 ]
 
-const PANEL_WIDTH_DEFAULT = 380
+// 右侧信息栏默认占弹窗宽度的三分之一（弹窗宽是屏幕的 80%）
+const PANEL_WIDTH_RATIO = 1 / 3
 const PANEL_WIDTH_MIN = 260
 const PANEL_WIDTH_MAX_RATIO = 0.7
 const BACKEND_URL = 'http://127.0.0.1:8000'
@@ -59,7 +60,9 @@ export default function ThemeGraphCard({
   const [data, setData] = useState<GraphData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [panelWidth, setPanelWidth] = useState(PANEL_WIDTH_DEFAULT)
+  const [panelWidth, setPanelWidth] = useState(() =>
+    Math.max(PANEL_WIDTH_MIN, window.innerWidth * 0.8 * PANEL_WIDTH_RATIO),
+  )
   const [resizing, setResizing] = useState(false)
   const [draftTitle, setDraftTitle] = useState('')
   const [draftBody, setDraftBody] = useState('')
@@ -245,8 +248,6 @@ export default function ThemeGraphCard({
     }
   }, [])
 
-  void PANEL_WIDTH_DEFAULT
-
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target === e.currentTarget) onClose()
   }
@@ -351,8 +352,7 @@ export default function ThemeGraphCard({
                     border: 'none',
                     borderBottom: '1px solid rgba(255,255,255,0.15)',
                     color: 'inherit',
-                    font: 'inherit',
-                    fontSize: 'inherit',
+                    fontFamily: 'inherit',
                     width: '100%',
                     padding: '4px 0',
                     outline: 'none',
@@ -372,14 +372,14 @@ export default function ThemeGraphCard({
                     background: 'transparent',
                     border: 'none',
                     color: 'inherit',
-                    font: 'inherit',
+                    fontFamily: 'inherit',
                     width: '100%',
                     padding: '8px 0',
                     outline: 'none',
                     resize: 'none',
                     overflow: 'hidden',
                     boxSizing: 'border-box',
-                    lineHeight: 1.6,
+                    lineHeight: 1.75,
                     flexShrink: 0,
                   }}
                 />

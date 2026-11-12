@@ -280,6 +280,8 @@
     }
 
     window.addEventListener('resize', onWindowResize);
+    // 页面刚加载时这里可能还只有默认的 300x150 大小，之后尺寸一变就跟着重新铺满
+    new ResizeObserver(onWindowResize).observe(document.documentElement);
 
     // Initial setup
     updateDPR();
