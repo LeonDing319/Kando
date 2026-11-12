@@ -7,10 +7,13 @@ import type { MediaItem } from './infinite-canvas/types'
 
 const SHOW_PATHS = new Set(['/'])
 const MEDIA_CHANGED_EVENT = 'kando:media-changed'
+// 点开一张图看详情时，把卡片整层藏起来，只留这张图和背景；关掉详情再显示
+const TOGGLE_EVENT = 'kando:mindspace-toggle'
 
 export default function MindspaceLayer() {
   const pathname = usePathname()
   const [media, setMedia] = useState<MediaItem[]>([])
+  const [hidden, setHidden] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -26,14 +29,17 @@ export default function MindspaceLayer() {
     }
     load()
     const onChanged = () => load()
+    const onToggle = (e: Event) => setHidden(!!(e as CustomEvent<{ hidden: boolean }>).detail?.hidden)
     window.addEventListener(MEDIA_CHANGED_EVENT, onChanged)
+    window.addEventListener(TOGGLE_EVENT, onToggle)
     return () => {
       cancelled = true
       window.removeEventListener(MEDIA_CHANGED_EVENT, onChanged)
+      window.removeEventListener(TOGGLE_EVENT, onToggle)
     }
   }, [])
 
-  const visible = SHOW_PATHS.has(pathname)
+  const visible = SHOW_PATHS.has(pathname) && !hidden
 
   return (
     <div
