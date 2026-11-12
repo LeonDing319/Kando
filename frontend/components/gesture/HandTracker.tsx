@@ -11,8 +11,8 @@ const FIST_EXIT_MS = 3000
 const COUNTDOWN_SHOW_MS = 400
 // 握拳多久以内松开算「快速握一下」，用来切换浏览和静止
 const TOGGLE_MAX_HOLD_MS = 1000
-// 倒计时期间往前飞的最快速度（和手往前推的速度同一个量级，1 是推到底）
-const COUNTDOWN_FORWARD = 0.8
+// 倒计时开始时往前飞的速度（1 是手往前推到底；1.2 已经是画面允许的最快速度）
+const COUNTDOWN_FORWARD = 1.2
 
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.2/wasm'
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
@@ -327,12 +327,13 @@ export default function HandTracker() {
               return
             }
 
-            // 握拳倒计时期间：不按手的大小推拉（握拳时手变小，会被当成往后拉），而是整体往前飞，越接近 1 越快
+            // 握拳倒计时期间：不按手的大小推拉（握拳时手变小，会被当成往后拉），而是整体往前飞。
+            // 3 一出现就是最快，经过 2、1 慢慢减速，到退出时回到平时的速度，然后关掉手势
             if (fistSince && !detailOpen) {
               const held = ts - fistSince
               if (held >= COUNTDOWN_SHOW_MS) {
                 const k = Math.min(1, (held - COUNTDOWN_SHOW_MS) / (FIST_EXIT_MS - COUNTDOWN_SHOW_MS))
-                dispatchCmd(0, 0, COUNTDOWN_FORWARD * k * k)
+                dispatchCmd(0, 0, COUNTDOWN_FORWARD * (1 - k) * (1 - k))
               } else {
                 dispatchCmd(0, 0, 0)
               }
