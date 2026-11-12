@@ -272,11 +272,13 @@ function Ball({
   position,
   selected,
   onSelect,
+  hoverCountRef,
 }: {
   node: GraphNode
   position: THREE.Vector3
   selected: boolean
   onSelect: (id: string) => void
+  hoverCountRef: React.RefObject<number>
 }) {
   const group = useRef<THREE.Group>(null)
   const inner = useRef<THREE.Group>(null)
@@ -326,10 +328,12 @@ function Ball({
         onPointerOver={(e) => {
           e.stopPropagation()
           setHovered(true)
+          hoverCountRef.current += 1
           document.body.style.cursor = 'pointer'
         }}
         onPointerOut={() => {
           setHovered(false)
+          hoverCountRef.current = Math.max(0, hoverCountRef.current - 1)
           document.body.style.cursor = ''
         }}
       >
@@ -480,8 +484,18 @@ const worldPos = new THREE.Vector3()
 const toCamera = new THREE.Vector3()
 const turnQ = new THREE.Quaternion()
 
-function Cloud({ focus, children }: { focus: THREE.Vector3 | null; children: React.ReactNode }) {
+function Cloud({
+  focus,
+  hoverCountRef,
+  children,
+}: {
+  focus: THREE.Vector3 | null
+  hoverCountRef: React.RefObject<number>
+  children: React.ReactNode
+}) {
   const group = useRef<THREE.Group>(null)
+  // 鼠标停在某颗球上时整团慢慢停下，方便点中；移开后再慢慢转起来
+  const spinFactor = useRef(1)
   const target = useRef<THREE.Quaternion | null>(null)
   const lastFocus = useRef<THREE.Vector3 | null>(null)
 
@@ -509,7 +523,8 @@ function Cloud({ focus, children }: { focus: THREE.Vector3 | null; children: Rea
     spinAxis.set(Math.sin(t * 0.13) * 0.9, 1, Math.sin(t * 0.09 + 1.3) * 0.8).normalize()
     // 平时很慢，隔一阵会有一次加速再缓缓慢下来
     const burst = Math.pow(Math.max(0, Math.sin(t * 0.42 + Math.sin(t * 0.17) * 1.8)), 6)
-    const speed = 0.06 + burst * 0.75
+    spinFactor.current = THREE.MathUtils.damp(spinFactor.current, hoverCountRef.current > 0 ? 0 : 1, 5, step)
+    const speed = (0.06 + burst * 0.75) * spinFactor.current
     g.quaternion.premultiply(spinQ.setFromAxisAngle(spinAxis, speed * step))
   })
   return <group ref={group}>{children}</group>
@@ -529,6 +544,7 @@ export default function ThemeGraph3D({
   onBackgroundClick: () => void
 }) {
   const positions = useMemo(() => layout3D(nodes, edges), [nodes, edges])
+  const hoverCountRef = useRef(0)
 
   return (
     <Canvas
@@ -537,7 +553,7 @@ export default function ThemeGraph3D({
       gl={{ alpha: true, antialias: true }}
       onPointerMissed={onBackgroundClick}
     >
-      <Cloud focus={selectedId ? positions.get(selectedId) ?? null : null}>
+      <Cloud focus={selectedId ? positions.get(selectedId) ?? null : null} hoverCountRef={hoverCountRef}>
         <Links edges={edges} positions={positions} />
         <Meteors edges={edges} positions={positions} />
         {nodes.map((nd) => (
@@ -547,6 +563,7 @@ export default function ThemeGraph3D({
             position={positions.get(nd.id)!}
             selected={selectedId === nd.id}
             onSelect={onSelect}
+            hoverCountRef={hoverCountRef}
           />
         ))}
       </Cloud>

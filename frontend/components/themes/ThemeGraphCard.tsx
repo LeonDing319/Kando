@@ -248,8 +248,14 @@ export default function ThemeGraphCard({
     }
   }, [])
 
+  // 关闭分两步：正在看某颗球的信息时，先收起信息栏回到旋转的水晶球；没选中时再关掉整个弹窗
+  const handleClose = () => {
+    if (selectedId) setSelectedId(null)
+    else onClose()
+  }
+
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) onClose()
+    if (e.target === e.currentTarget) handleClose()
   }
 
   // 弹窗直接挂到页面最外层：主题页外层有渐显动画，会让玻璃的模糊失效
@@ -267,7 +273,7 @@ export default function ThemeGraphCard({
         <button
           type="button"
           className="graphcard_close"
-          onClick={onClose}
+          onClick={handleClose}
           aria-label="Close"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">

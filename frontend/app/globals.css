@@ -851,7 +851,7 @@ a {
   position: absolute;
   top: 22px;
   left: 28px;
-  font-size: 14px;
+  font-size: 15.4px;
   letter-spacing: 0.18em;
   color: var(--glass-text-dim);
   text-transform: lowercase;
@@ -960,20 +960,20 @@ a {
 }
 
 .graphcard_detail_title {
-  font-size: 16px;
+  font-size: 17.6px;
   color: var(--glass-text-bright);
   line-height: 1.3;
   word-break: break-word;
 }
 
 .graphcard_detail_date {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--glass-text-dim);
   letter-spacing: 0.16em;
 }
 
 .graphcard_detail_body {
-  font-size: 10px; /* title 16px / 1.618 golden ratio */
+  font-size: 11px; /* title 17.6px / 1.618 golden ratio */
   color: var(--glass-text-bright);
   line-height: 1.75;
   white-space: pre-wrap;
