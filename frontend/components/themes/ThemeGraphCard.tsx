@@ -350,6 +350,7 @@ export default function ThemeGraphCard({
                 )}
                 <input
                   className="graphcard_detail_title"
+                  spellCheck={false}
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
                   placeholder="untitled"
@@ -370,6 +371,7 @@ export default function ThemeGraphCard({
                 <textarea
                   ref={bodyTextareaRef}
                   className="graphcard_detail_body"
+                  spellCheck={false}
                   value={draftBody}
                   onChange={(e) => setDraftBody(e.target.value)}
                   placeholder="Add your thoughts..."
