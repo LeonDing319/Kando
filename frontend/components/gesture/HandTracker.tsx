@@ -99,11 +99,12 @@ function drawResult(result: HandLandmarkerResult, canvas: HTMLCanvasElement | nu
   }
 }
 
+// 手势面板放在屏幕右侧正中
 const wrapStyle: CSSProperties = {
   position: 'fixed',
-  left: '50%',
-  bottom: 12,
-  transform: 'translateX(-50%)',
+  right: 24,
+  top: '50%',
+  transform: 'translateY(-50%)',
   zIndex: 32,
   display: 'flex',
   flexDirection: 'column',
@@ -124,7 +125,7 @@ const toggleStyle: CSSProperties = {
 
 const panelStyle: CSSProperties = {
   position: 'relative',
-  width: 240,
+  width: 300,
   overflow: 'hidden',
   // the build drops backdrop-filter from the stylesheet, so set it inline like the sidebar does
   backdropFilter: 'blur(22px) saturate(100%)',
@@ -433,7 +434,7 @@ export default function HandTracker() {
         <canvas ref={canvasRef} width={640} height={480} style={canvasStyle} />
         <div
           ref={stateRef}
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '0 0 12px', color: '#fff', fontSize: 14, letterSpacing: '0.02em', textAlign: 'center' }}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '0 0 12px', color: '#fff', fontSize: 17, letterSpacing: '0.02em', textAlign: 'center' }}
         >
           Starting camera
         </div>
