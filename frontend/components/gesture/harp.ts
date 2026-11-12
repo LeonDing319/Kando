@@ -126,19 +126,3 @@ function playMidi(midi: number, pan: number, volume: number, when = 0) {
 export function pluck(pitch: number, pan = 0, volume = 0.9) {
   playMidi(noteAt(pitch), pan, volume);
 }
-
-// 三个音的上行小句：每个音间隔约 0.17 秒，一个比一个轻，形状随机挑一种
-const PHRASES: number[][] = [
-  [0, 1, 2],
-  [0, 2, 3],
-  [0, 1, 3],
-  [0, 2, 4],
-];
-export function phrase(pitch: number, pan = 0) {
-  const start = SCALE.indexOf(noteAt(Math.min(pitch, 0.6)));
-  const shape = PHRASES[Math.floor(Math.random() * PHRASES.length)];
-  shape.forEach((step, k) => {
-    const midi = SCALE[Math.min(SCALE.length - 1, start + step)];
-    playMidi(midi, pan, 0.9 * Math.pow(0.75, k), k * 0.17);
-  });
-}
