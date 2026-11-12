@@ -1,0 +1,265 @@
+"use client";
+
+// Mindspace 的边缘镜头效果：整个画面先正常画到一张看不见的画布上，再统一过一道「最后的滤镜」。
+// 滤镜只在屏幕四周一圈窄带里起作用，中间完全不动。窄带里做五件事：
+// 1. 弯折消失：越往外内容被拉得越大，像滚过一个圆柱的边，没碰到屏幕边就弯过去不见了
+// 2. 膨胀：靠左右边时变高，靠上下边时变宽
+// 3. 彩色描边：越靠边红绿蓝分得越开
+// 4. 油膜彩光：卡片靠边的部分叠一层慢慢流动的彩虹色，空白处不染
+// 5. 彩虹边框：屏幕四周一圈淡彩光边，颜色绕着屏幕慢慢转，鼠标靠近时光边鼓向鼠标
+// 画面动得越快，弯折和彩边越强，停下后慢慢恢复。
+
+import * as React from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
+
+// ── 可调参数，改视觉先看这里 ──
+const SIDE_BAND = 0.07; // 左右窄带占屏幕宽度的比例
+const SIDE_BAND_MAX_PX = 110; // 左右窄带最宽多少像素
+const TB_BAND = 0.1; // 上下窄带占屏幕高度的比例
+const TB_BAND_MAX_PX = 90; // 上下窄带最宽多少像素
+const BEND = 0.6; // 静止时的弯折强度
+const BEND_MAX = 0.97; // 快速移动时弯折最多加到多少
+const FLARE = 0.2; // 靠边膨胀
+const SPLIT = 0.09; // 彩色描边
+const IRIDESCENCE = 0.26; // 油膜彩光
+const RIM = 0.5; // 彩虹边框
+const RIM_WHITE = 0.22; // 边框颜色掺白的比例，越大越淡
+const MOUSE_REACH_PX = 150; // 鼠标离边多近时边框开始鼓起来
+const SPEED_FULL = 3; // 画面每帧移动多少（场景单位）算「最快」
+
+const vertex = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const fragment = /* glsl */ `
+  uniform sampler2D uScene;
+  uniform vec2 uRes;        // 画布像素尺寸
+  uniform vec2 uBand;       // 左右、上下窄带占比
+  uniform float uBend;
+  uniform float uFlare;
+  uniform float uSplit;
+  uniform float uIri;
+  uniform float uRim;
+  uniform float uRimWhite;
+  uniform float uEnergy;    // 0 到 1，画面移动速度
+  uniform float uTime;
+  uniform vec2 uMouse;      // 像素坐标
+  uniform float uPull;      // 0 到 1，鼠标离边有多近
+  varying vec2 vUv;
+
+  vec3 hue(float h) {
+    return 0.5 + 0.5 * cos(6.28318 * (h + vec3(0.0, 0.33, 0.67)));
+  }
+
+  // 单个方向上的弯折：窄带以内原样，窄带里越往外取越靠里的内容，所以内容被拉大并在边上「翻过去」
+  float bendAxis(float x, float band, float c, out float t) {
+    float a = 0.5 - band;
+    float ax = abs(x);
+    t = clamp((ax - a) / (0.5 - a), 0.0, 1.0);
+    if (ax < a) return x;
+    return sign(x) * (a + (0.5 - a) * (t - 0.5 * c * t * t));
+  }
+
+  vec2 lensUv(vec2 uv, float c, out float tx, out float ty) {
+    vec2 p = uv - 0.5;
+    float sx = bendAxis(p.x, uBand.x, c, tx);
+    float sy = bendAxis(p.y, uBand.y, c, ty);
+    // 膨胀：左右边上内容变高，上下边上内容变宽
+    sy *= 1.0 - uFlare * tx * tx;
+    sx *= 1.0 - uFlare * ty * ty;
+    return vec2(sx, sy) + 0.5;
+  }
+
+  void main() {
+    float c = mix(uBend, ${BEND_MAX.toFixed(2)}, uEnergy);
+    float tx, ty;
+    lensUv(vUv, c, tx, ty);
+    float T = max(tx, ty);
+    vec4 col;
+
+    if (T <= 0.0) {
+      col = texture2D(uScene, vUv);
+    } else {
+      // 彩色描边加拖影：取 7 次，红色弯得多一点、蓝色弯得少一点，越靠边、动得越快分得越开
+      float ca = uSplit * T * (1.0 + 2.0 * uEnergy);
+      float smear = T * T * (0.16 + 0.35 * uEnergy);
+      vec4 acc = vec4(0.0);
+      for (int i = 0; i < 7; i++) {
+        float ci = c - float(i) / 6.0 * smear;
+        float t1, t2;
+        vec4 g = texture2D(uScene, lensUv(vUv, ci, t1, t2));
+        float r = texture2D(uScene, lensUv(vUv, ci + ca, t1, t2)).r;
+        float b = texture2D(uScene, lensUv(vUv, ci - ca, t1, t2)).b;
+        acc += vec4(r, g.g, b, g.a);
+      }
+      col = acc / 7.0;
+      // 红蓝取自别的位置，可能比这里的透明度还亮，压回去
+      col.rgb = min(col.rgb, vec3(col.a));
+
+      // 油膜彩光：只染有内容的地方（Mindspace 背景是透明的，用透明度判断有没有内容）
+      float ink = smoothstep(0.03, 0.3, col.a);
+      float h = fract(vUv.y * 0.9 + vUv.x * 0.35 + T * 0.45 + uTime * 0.03);
+      col.rgb += (hue(h) - 0.5) * 0.9 * uIri * T * T * ink * col.a;
+      // 越靠边越往白里化开一点
+      col.rgb = mix(col.rgb, vec3(col.a), 0.05 * T);
+      col.rgb = clamp(col.rgb, vec3(0.0), vec3(col.a));
+    }
+
+    // 彩虹边框：离最近的屏幕边多少像素
+    vec2 px = vUv * uRes;
+    float d = min(min(px.x, uRes.x - px.x), min(px.y, uRes.y - px.y));
+    // 鼠标靠近边缘时，边框像水一样鼓向鼠标
+    float md = distance(px, uMouse);
+    float blob = uPull * 46.0 * exp(-md * md / (2.0 * 64.0 * 64.0));
+    float e = d - blob;
+    float line = exp(-abs(e) / 4.5) * 0.7;
+    float halo = exp(-max(e, 0.0) / 34.0) * 0.26;
+    float fill = e < 0.0 ? 0.35 : 0.0;
+    float rimAmt = clamp((line + halo + fill) * uRim, 0.0, 1.0) * 0.6;
+    vec2 q = vUv - 0.5;
+    float ang = atan(q.y, q.x) / 6.28318;
+    vec3 rimCol = mix(hue(ang + uTime * 0.05), vec3(1.0), uRimWhite);
+
+    // 先把画面颜色换成屏幕用的亮度（换算要在「没乘透明度」的颜色上做），再乘回透明度。
+    // 输出的颜色必须始终不超过透明度，否则浏览器把画布叠到背景上时会分块出现方框
+    float a = col.a;
+    vec3 straight = a > 0.0001 ? col.rgb / a : vec3(0.0);
+    vec3 outRgb = linearToOutputTexel(vec4(straight, 1.0)).rgb * a;
+    // 边框直接用屏幕颜色，按「盖上一层」的方式叠：颜色和透明度一起加
+    outRgb = outRgb * (1.0 - rimAmt) + rimCol * rimAmt;
+    float outA = a + rimAmt * (1.0 - a);
+    gl_FragColor = vec4(min(outRgb, vec3(outA)), outA);
+  }
+`;
+
+type LensResources = {
+  target: THREE.WebGLRenderTarget;
+  material: THREE.ShaderMaterial;
+  scene: THREE.Scene;
+  cam: THREE.OrthographicCamera;
+  buf: THREE.Vector2;
+};
+
+export function EdgeLens() {
+  const { gl, size, camera } = useThree();
+
+  // 看不见的画布和滤镜都只建一次，放在 ref 里，离开页面时释放
+  const resRef = React.useRef<LensResources | null>(null);
+
+  React.useEffect(() => {
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true });
+    const material = new THREE.ShaderMaterial({
+      vertexShader: vertex,
+      fragmentShader: fragment,
+      uniforms: {
+        uScene: { value: target.texture },
+        uRes: { value: new THREE.Vector2(1, 1) },
+        uBand: { value: new THREE.Vector2(SIDE_BAND, TB_BAND) },
+        uBend: { value: BEND },
+        uFlare: { value: FLARE },
+        uSplit: { value: SPLIT },
+        uIri: { value: IRIDESCENCE },
+        uRim: { value: RIM },
+        uRimWhite: { value: RIM_WHITE },
+        uEnergy: { value: 0 },
+        uTime: { value: 0 },
+        uMouse: { value: new THREE.Vector2(-9999, -9999) },
+        uPull: { value: 0 },
+      },
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      // 输出已经是「颜色乘过透明度」的格式，原样写到屏幕上
+      blending: THREE.NoBlending,
+    });
+    const geometry = new THREE.PlaneGeometry(2, 2);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    const scene = new THREE.Scene();
+    scene.add(mesh);
+    resRef.current = {
+      target,
+      material,
+      scene,
+      cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+      buf: new THREE.Vector2(),
+    };
+    return () => {
+      resRef.current = null;
+      target.dispose();
+      material.dispose();
+      geometry.dispose();
+    };
+  }, []);
+
+  // 鼠标位置：带一点弹性地跟着，边框鼓包会慢半拍追过去
+  const mouseRaw = React.useRef(new THREE.Vector2(-9999, -9999));
+  React.useEffect(() => {
+    const onMove = (e: PointerEvent) => mouseRaw.current.set(e.clientX, e.clientY);
+    const onLeave = () => mouseRaw.current.set(-9999, -9999);
+    window.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerleave", onLeave);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerleave", onLeave);
+    };
+  }, []);
+
+  const lastCam = React.useRef(new THREE.Vector3());
+  const smooth = React.useRef({ energy: 0, pull: 0, mouse: new THREE.Vector2(-9999, -9999) });
+
+  // 优先级 1：接管这一帧的绘制。先把场景画到看不见的画布，再过滤镜画到屏幕
+  useFrame((state) => {
+    const res = resRef.current;
+    // 滤镜还没准备好的那一帧，照常直接画
+    if (!res) {
+      gl.render(state.scene, state.camera);
+      return;
+    }
+    const { target, material, buf } = res;
+    const u = material.uniforms;
+    gl.getDrawingBufferSize(buf);
+    if (target.width !== buf.x || target.height !== buf.y) target.setSize(buf.x, buf.y);
+    const dpr = buf.x / Math.max(size.width, 1);
+
+    // 画面移动速度：镜头这一帧挪了多远，快了就加强效果，涨得快、落得慢
+    const moved = camera.position.distanceTo(lastCam.current);
+    lastCam.current.copy(camera.position);
+    const s = smooth.current;
+    const goal = Math.min(1, moved / SPEED_FULL);
+    s.energy += (goal - s.energy) * (goal > s.energy ? 0.25 : 0.07);
+
+    // 鼠标离最近的边多远，越近越鼓
+    const m = mouseRaw.current;
+    const edgeDist = Math.min(m.x, size.width - m.x, m.y, size.height - m.y);
+    const pullGoal = m.x < -999 ? 0 : 1 - THREE.MathUtils.smoothstep(edgeDist, 0, MOUSE_REACH_PX);
+    s.pull += (pullGoal - s.pull) * 0.08;
+    if (s.mouse.x < -999) s.mouse.copy(m);
+    else s.mouse.lerp(m, 0.14);
+
+    u.uRes.value.copy(buf);
+    u.uBand.value.set(
+      Math.min(SIDE_BAND * size.width, SIDE_BAND_MAX_PX) / size.width,
+      Math.min(TB_BAND * size.height, TB_BAND_MAX_PX) / size.height,
+    );
+    u.uEnergy.value = s.energy;
+    u.uPull.value = s.pull;
+    u.uTime.value = state.clock.elapsedTime;
+    // 屏幕坐标原点在左上，滤镜里原点在左下，所以要上下翻一下
+    u.uMouse.value.set(s.mouse.x * dpr, (size.height - s.mouse.y) * dpr);
+
+    gl.setRenderTarget(target);
+    gl.setClearColor(0x000000, 0);
+    gl.clear();
+    gl.render(state.scene, state.camera);
+    gl.setRenderTarget(null);
+    gl.render(res.scene, res.cam);
+  }, 1);
+
+  return null;
+}

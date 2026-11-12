@@ -27,6 +27,7 @@ import { getLoadedTexture, getTexture } from "./texture-manager";
 import type { ChunkData, InfiniteCanvasProps, MediaItem, PlaneData } from "./types";
 import { generateChunkPlanesCached, getChunkUpdateThrottleMs, pickMediaIndex, shouldThrottleUpdate } from "./utils";
 import { getPhaseTwoStart, isOnboardingActive } from "./onboarding-flag";
+import { EdgeLens } from "./edge-lens";
 
 const ONBOARDING_ENTRANCE_WINDOW_MS = 1000;
 
@@ -809,6 +810,7 @@ export function InfiniteCanvasScene({
           className={styles.canvas}
         >
           <SceneController media={media} onTextureProgress={onTextureProgress} />
+          <EdgeLens />
           {showFps && <Stats className={styles.stats} />}
         </Canvas>
 
