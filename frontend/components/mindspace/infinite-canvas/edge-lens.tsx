@@ -12,6 +12,7 @@
 import * as React from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { phrase, pluck } from "@/components/gesture/harp";
 
 // ── 可调参数，改视觉先看这里 ──
 const SIDE_BAND = 0.07; // 左右窄带占屏幕宽度的比例
@@ -23,10 +24,15 @@ const BEND_MAX = 0.97; // 快速移动时弯折最多加到多少
 const FLARE = 0.2; // 靠边膨胀
 const SPLIT = 0.09; // 彩色描边
 const IRIDESCENCE = 0.26; // 油膜彩光
-const RIM = 0.5; // 彩虹边框
+const RIM = 0.9; // 彩虹边框（深色背景上比原网站调强一些才看得见）
 const RIM_WHITE = 0.22; // 边框颜色掺白的比例，越大越淡
 const MOUSE_REACH_PX = 150; // 鼠标离边多近时边框开始鼓起来
 const SPEED_FULL = 3; // 画面每帧移动多少（场景单位）算「最快」
+const SOUND_REACH_PX = 100; // 光标离边多近开始响竖琴
+const PHRASE_GAP_S = 1.6; // 两次「上行小句」至少隔多久
+const PLUCK_GAP_S = 0.28; // 沿着边移动时，两次拨弦至少隔多久
+const PLUCK_MOVE_PX = 24; // 沿着边至少挪多远才再拨一下
+const HAND_STALE_MS = 250; // 多久没收到手的位置，就改回跟鼠标
 
 const vertex = /* glsl */ `
   varying vec2 vUv;
@@ -119,7 +125,7 @@ const fragment = /* glsl */ `
     float e = d - blob;
     float line = exp(-abs(e) / 4.5) * 0.7;
     float halo = exp(-max(e, 0.0) / 34.0) * 0.26;
-    float fill = e < 0.0 ? 0.35 : 0.0;
+    float fill = e < 0.0 ? 0.7 : 0.0;
     float rimAmt = clamp((line + halo + fill) * uRim, 0.0, 1.0) * 0.6;
     vec2 q = vUv - 0.5;
     float ang = atan(q.y, q.x) / 6.28318;
@@ -197,18 +203,31 @@ export function EdgeLens() {
     };
   }, []);
 
-  // 鼠标位置：带一点弹性地跟着，边框鼓包会慢半拍追过去
+  // 光标位置：鼠标和手势光标都算，手在镜头里时跟手，手不在时跟鼠标。边框鼓包会带一点弹性慢半拍追过去
   const mouseRaw = React.useRef(new THREE.Vector2(-9999, -9999));
+  const handRaw = React.useRef({ pos: new THREE.Vector2(-9999, -9999), at: 0 });
   React.useEffect(() => {
     const onMove = (e: PointerEvent) => mouseRaw.current.set(e.clientX, e.clientY);
     const onLeave = () => mouseRaw.current.set(-9999, -9999);
+    // 手势光标跟手掌中心走，换算方式和画面里的手势光标一致（左右镜像）
+    const onHand = (e: Event) => {
+      const palm = (e as CustomEvent<{ landmarks?: { x: number; y: number }[][] }>).detail?.landmarks?.[0]?.[9];
+      if (!palm) return;
+      handRaw.current.pos.set((1 - palm.x) * window.innerWidth, palm.y * window.innerHeight);
+      handRaw.current.at = performance.now();
+    };
     window.addEventListener("pointermove", onMove);
     document.addEventListener("pointerleave", onLeave);
+    window.addEventListener("kando-hand", onHand);
     return () => {
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("kando-hand", onHand);
     };
   }, []);
+
+  // 竖琴：光标刚靠近边缘时响一个上行小句，之后沿着边移动时单音拨弦；音高跟着沿边的位置走
+  const sound = React.useRef({ near: false, lastPhrase: -99, lastPluck: -99, lastPos: new THREE.Vector2() });
 
   const lastCam = React.useRef(new THREE.Vector3());
   const smooth = React.useRef({ energy: 0, pull: 0, mouse: new THREE.Vector2(-9999, -9999) });
@@ -235,12 +254,35 @@ export function EdgeLens() {
     s.energy += (goal - s.energy) * (goal > s.energy ? 0.25 : 0.07);
 
     // 鼠标离最近的边多远，越近越鼓
-    const m = mouseRaw.current;
+    const handFresh = performance.now() - handRaw.current.at < HAND_STALE_MS;
+    const m = handFresh ? handRaw.current.pos : mouseRaw.current;
     const edgeDist = Math.min(m.x, size.width - m.x, m.y, size.height - m.y);
     const pullGoal = m.x < -999 ? 0 : 1 - THREE.MathUtils.smoothstep(edgeDist, 0, MOUSE_REACH_PX);
     s.pull += (pullGoal - s.pull) * 0.08;
     if (s.mouse.x < -999) s.mouse.copy(m);
     else s.mouse.lerp(m, 0.14);
+
+    const snd = sound.current;
+    const now = state.clock.elapsedTime;
+    const near = m.x > -999 && edgeDist < SOUND_REACH_PX;
+    if (near) {
+      // 离左右边更近就按上下位置定音高（越上越高），离上下边更近就按左右位置（越右越高）
+      const sideDist = Math.min(m.x, size.width - m.x);
+      const tbDist = Math.min(m.y, size.height - m.y);
+      const pitch = sideDist < tbDist ? 1 - m.y / size.height : m.x / size.width;
+      const pan = (m.x / size.width) * 2 - 1;
+      if (!snd.near && now - snd.lastPhrase > PHRASE_GAP_S) {
+        phrase(pitch, pan);
+        snd.lastPhrase = now;
+        snd.lastPluck = now;
+        snd.lastPos.copy(m);
+      } else if (now - snd.lastPluck > PLUCK_GAP_S && snd.lastPos.distanceTo(m) > PLUCK_MOVE_PX) {
+        pluck(pitch, pan, 0.6);
+        snd.lastPluck = now;
+        snd.lastPos.copy(m);
+      }
+    }
+    snd.near = near;
 
     u.uRes.value.copy(buf);
     u.uBand.value.set(

@@ -28,6 +28,10 @@ import type { ChunkData, InfiniteCanvasProps, MediaItem, PlaneData } from "./typ
 import { generateChunkPlanesCached, getChunkUpdateThrottleMs, pickMediaIndex, shouldThrottleUpdate } from "./utils";
 import { getPhaseTwoStart, isOnboardingActive } from "./onboarding-flag";
 import { EdgeLens } from "./edge-lens";
+import { pluck } from "@/components/gesture/harp";
+
+// 握拳静止时碰卡片拨弦，两声之间至少隔多久（毫秒），扫过一排卡片时不会响成一片
+const CARD_PLUCK_GAP_MS = 120;
 
 const ONBOARDING_ENTRANCE_WINDOW_MS = 1000;
 
@@ -509,10 +513,19 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
   React.useEffect(() => {
     const raycaster = new THREE.Raycaster();
     let touched: THREE.Object3D | null = null;
+    let lastPluck = 0;
+    let palmY = 0.5;
+    let palmX = 0.5;
     const setTouched = (obj: THREE.Object3D | null) => {
       if (touched === obj) return;
       if (touched) touched.userData.handHover = false;
       if (obj) obj.userData.handHover = true;
+      // 握拳静止时，手势光标碰到一张新卡片就拨一声竖琴：越靠上音越高，左右跟着声道走
+      const now = performance.now();
+      if (obj && swayState.frozen && now - lastPluck > CARD_PLUCK_GAP_MS) {
+        pluck(1 - palmY, (1 - palmX) * 2 - 1);
+        lastPluck = now;
+      }
       touched = obj;
     };
     const handler = (e: Event) => {
@@ -522,6 +535,8 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
         setTouched(null);
         return;
       }
+      palmX = palm.x;
+      palmY = palm.y;
       raycaster.setFromCamera(new THREE.Vector2(1 + palm.x * -2, 1 + palm.y * -2), camera);
       const hit = raycaster
         .intersectObjects(scene.children, true)

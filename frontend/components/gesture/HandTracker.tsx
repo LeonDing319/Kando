@@ -348,7 +348,8 @@ export default function HandTracker() {
     <div style={wrapStyle}>
       <div className="hand-panel" style={panelStyle}>
         <video ref={videoRef} playsInline muted style={{ display: 'none' }} />
-        <canvas ref={canvasRef} style={canvasStyle} />
+        {/* 一开始就按摄像头的 4:3 占好位置，面板直接是最终大小，不会先扁后高 */}
+        <canvas ref={canvasRef} width={640} height={480} style={canvasStyle} />
         <div
           ref={stateRef}
           style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '0 0 12px', color: '#fff', fontSize: 14, letterSpacing: '0.02em', textAlign: 'center' }}
