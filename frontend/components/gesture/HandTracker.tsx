@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { HandLandmarker, FilesetResolver, type HandLandmarkerResult, type NormalizedLandmark } from '@mediapipe/tasks-vision'
 import type { CSSProperties } from 'react'
-import { harpStatus } from './harp' // DEBUG
 
 // 握拳多久退出手势，以及握多久才开始显示倒计时（毫秒）
 const FIST_EXIT_MS = 3000
@@ -171,7 +170,6 @@ export default function HandTracker() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stateRef = useRef<HTMLDivElement>(null)
-  const soundRef = useRef<HTMLDivElement>(null) // DEBUG
   const countdownRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -245,7 +243,6 @@ export default function HandTracker() {
         const loop = () => {
           if (cancelled || !landmarker || !video) return
           const ts = performance.now()
-          if (soundRef.current) soundRef.current.textContent = harpStatus() // DEBUG
           const result = landmarker.detectForVideo(video, ts)
           drawResult(result, canvasRef.current, video)
           window.dispatchEvent(new CustomEvent<HandLandmarkerResult>('kando-hand', { detail: result }))
@@ -440,8 +437,6 @@ export default function HandTracker() {
         >
           Starting camera
         </div>
-        {/* DEBUG：临时显示声音状态 */}
-        <div ref={soundRef} style={{ position: 'absolute', left: 0, right: 0, top: 6, color: '#ffe08a', fontSize: 11, textAlign: 'center' }} />
       </div>
     </div>
   )

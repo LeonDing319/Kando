@@ -25,7 +25,12 @@ const SPLIT = 0.09; // 彩色描边
 const IRIDESCENCE = 0.26; // 油膜彩光
 const RIM = 0.9; // 彩虹边框（深色背景上比原网站调强一些才看得见）
 const RIM_WHITE = 0.22; // 边框颜色掺白的比例，越大越淡
-const MOUSE_REACH_PX = 150; // 鼠标离边多近时边框开始鼓起来
+const MOUSE_REACH_PX = 240; // 光标离边多近时边框开始鼓起来
+const BULGE_PX = 80; // 边框鼓包最多鼓进来多少（屏幕点，不是物理像素）
+const BULGE_SPREAD_PX = 90; // 鼓包横向有多宽（光标越远越宽越平）
+const BULGE_FAR = 0.3; // 光标离某条边很远时，那条边还保留多少起伏（0 就是完全不动）
+const HAND_SETTLE_MS = 2000; // 识别到手以后等多久才出现边缘效果
+const HAND_GONE_MS = 1000; // 手离开镜头多久后边缘效果开始消失
 const SPEED_FULL = 3; // 画面每帧移动多少（场景单位）算「最快」
 const HAND_STALE_MS = 250; // 多久没收到手的位置，就改回跟鼠标
 
@@ -51,6 +56,11 @@ const fragment = /* glsl */ `
   uniform float uTime;
   uniform vec2 uMouse;      // 像素坐标
   uniform float uPull;      // 0 到 1，鼠标离边有多近
+  uniform float uDpr;       // 一个屏幕点等于几个物理像素
+  uniform float uBulge;
+  uniform float uSpread;
+  uniform float uReach;
+  uniform float uFar;
   uniform float uAmount;    // 0 到 1，整体效果强度：只有打开手势才有，开关时渐变
   varying vec2 vUv;
 
@@ -112,15 +122,28 @@ const fragment = /* glsl */ `
       col.rgb = clamp(col.rgb, vec3(0.0), vec3(col.a));
     }
 
-    // 彩虹边框：离最近的屏幕边多少像素
+    // 彩虹边框：离最近的屏幕边多少像素，以及是哪条边
     vec2 px = vUv * uRes;
-    float d = min(min(px.x, uRes.x - px.x), min(px.y, uRes.y - px.y));
-    // 鼠标靠近边缘时，边框像水一样鼓向鼠标
-    float md = distance(px, uMouse);
-    float blob = uPull * 46.0 * exp(-md * md / (2.0 * 64.0 * 64.0));
+    float dl = px.x;
+    float dr = uRes.x - px.x;
+    float db = px.y;
+    float dtp = uRes.y - px.y;
+    float d = min(min(dl, dr), min(db, dtp));
+    // 四条边都朝光标鼓：沿着这条边，离光标投影点越近鼓得越高；
+    // 光标离这条边越近鼓得越明显，离得远也保留一点轻微的起伏
+    float along;
+    float mDist;
+    if (d == dl) { along = abs(px.y - uMouse.y); mDist = uMouse.x; }
+    else if (d == dr) { along = abs(px.y - uMouse.y); mDist = uRes.x - uMouse.x; }
+    else if (d == db) { along = abs(px.x - uMouse.x); mDist = uMouse.y; }
+    else { along = abs(px.x - uMouse.x); mDist = uRes.y - uMouse.y; }
+    float nearEdge = 1.0 - smoothstep(0.0, uReach * uDpr, mDist);
+    float amp = uPull * mix(uFar, 1.0, nearEdge);
+    float sg = uSpread * uDpr * (1.0 + mDist / (600.0 * uDpr));
+    float blob = amp * uBulge * uDpr * exp(-along * along / (2.0 * sg * sg));
     float e = d - blob;
-    float line = exp(-abs(e) / 4.5) * 0.7;
-    float halo = exp(-max(e, 0.0) / 34.0) * 0.26;
+    float line = exp(-abs(e) / (4.5 * uDpr)) * 0.7;
+    float halo = exp(-max(e, 0.0) / (34.0 * uDpr)) * 0.26;
     float fill = e < 0.0 ? 0.7 : 0.0;
     float rimAmt = clamp((line + halo + fill) * uRim, 0.0, 1.0) * 0.6 * uAmount;
     vec2 q = vUv - 0.5;
@@ -175,6 +198,11 @@ export function EdgeLens() {
         uMouse: { value: new THREE.Vector2(-9999, -9999) },
         uPull: { value: 0 },
         uAmount: { value: 0 },
+        uDpr: { value: 1 },
+        uBulge: { value: BULGE_PX },
+        uSpread: { value: BULGE_SPREAD_PX },
+        uReach: { value: MOUSE_REACH_PX },
+        uFar: { value: BULGE_FAR },
       },
       depthTest: false,
       depthWrite: false,
@@ -204,7 +232,7 @@ export function EdgeLens() {
 
   // 光标位置：鼠标和手势光标都算，手在镜头里时跟手，手不在时跟鼠标。边框鼓包会带一点弹性慢半拍追过去
   const mouseRaw = React.useRef(new THREE.Vector2(-9999, -9999));
-  const handRaw = React.useRef({ pos: new THREE.Vector2(-9999, -9999), at: 0 });
+  const handRaw = React.useRef({ pos: new THREE.Vector2(-9999, -9999), at: 0, since: 0 });
   React.useEffect(() => {
     const onMove = (e: PointerEvent) => mouseRaw.current.set(e.clientX, e.clientY);
     const onLeave = () => mouseRaw.current.set(-9999, -9999);
@@ -212,8 +240,11 @@ export function EdgeLens() {
     const onHand = (e: Event) => {
       const palm = (e as CustomEvent<{ landmarks?: { x: number; y: number }[][] }>).detail?.landmarks?.[0]?.[9];
       if (!palm) return;
+      const now = performance.now();
+      // 手离开过一阵再回来，重新开始计时
+      if (now - handRaw.current.at > HAND_GONE_MS) handRaw.current.since = now;
       handRaw.current.pos.set((1 - palm.x) * window.innerWidth, palm.y * window.innerHeight);
-      handRaw.current.at = performance.now();
+      handRaw.current.at = now;
     };
     window.addEventListener("pointermove", onMove);
     document.addEventListener("pointerleave", onLeave);
@@ -244,8 +275,12 @@ export function EdgeLens() {
   useFrame((state) => {
     const res = resRef.current;
     // 开关手势时效果在约半秒内渐显渐隐；完全关掉时直接画，不走滤镜，省性能
-    amount.current += ((handOn.current ? 1 : 0) - amount.current) * 0.08;
-    if (!handOn.current && amount.current < 0.005) amount.current = 0;
+    // 打开手势、识别到手并且手持续在镜头里满 2 秒，效果才出现；手离开 1 秒后慢慢消失
+    const nowMs = performance.now();
+    const hr = handRaw.current;
+    const handSettled = handOn.current && nowMs - hr.at < HAND_GONE_MS && nowMs - hr.since >= HAND_SETTLE_MS;
+    amount.current += ((handSettled ? 1 : 0) - amount.current) * 0.08;
+    if (!handSettled && amount.current < 0.005) amount.current = 0;
     // 滤镜还没准备好，或者效果完全关着，照常直接画
     if (!res || amount.current === 0) {
       gl.render(state.scene, state.camera);
@@ -264,11 +299,10 @@ export function EdgeLens() {
     const goal = Math.min(1, moved / SPEED_FULL);
     s.energy += (goal - s.energy) * (goal > s.energy ? 0.25 : 0.07);
 
-    // 鼠标离最近的边多远，越近越鼓
+    // 光标：手在镜头里就跟手，否则跟鼠标；光标在屏幕上时四条边都朝它起伏
     const handFresh = performance.now() - handRaw.current.at < HAND_STALE_MS;
     const m = handFresh ? handRaw.current.pos : mouseRaw.current;
-    const edgeDist = Math.min(m.x, size.width - m.x, m.y, size.height - m.y);
-    const pullGoal = m.x < -999 ? 0 : 1 - THREE.MathUtils.smoothstep(edgeDist, 0, MOUSE_REACH_PX);
+    const pullGoal = m.x < -999 ? 0 : 1;
     s.pull += (pullGoal - s.pull) * 0.08;
     if (s.mouse.x < -999) s.mouse.copy(m);
     else s.mouse.lerp(m, 0.14);
@@ -281,6 +315,7 @@ export function EdgeLens() {
     u.uEnergy.value = s.energy;
     u.uPull.value = s.pull;
     u.uAmount.value = amount.current;
+    u.uDpr.value = dpr;
     u.uTime.value = state.clock.elapsedTime;
     // 屏幕坐标原点在左上，滤镜里原点在左下，所以要上下翻一下
     u.uMouse.value.set(s.mouse.x * dpr, (size.height - s.mouse.y) * dpr);
