@@ -84,6 +84,8 @@ export function unlockHarp() {
 if (typeof window !== "undefined") {
   window.addEventListener("pointerdown", unlockHarp, { passive: true });
   window.addEventListener("keydown", unlockHarp, { passive: true });
+  // 点 Hand on 的那一下也算用户操作，顺手把声音打开
+  window.addEventListener("kando-hand-toggle", unlockHarp);
 }
 
 // 0 到 1 的位置换成音阶里的一个音：越大越高
@@ -124,5 +126,12 @@ function playMidi(midi: number, pan: number, volume: number, when = 0) {
 
 // 拨一下：pitch 是 0 到 1 的高低，pan 是 -1（左）到 1（右）
 export function pluck(pitch: number, pan = 0, volume = 0.9) {
+  plucks += 1; // DEBUG
   playMidi(noteAt(pitch), pan, volume);
+}
+
+// DEBUG：临时排查用，在手势面板上显示声音状态和拨弦次数
+let plucks = 0;
+export function harpStatus(): string {
+  return `Sound ${engine ? engine.ctx.state : "not started"} · plucks ${plucks}`;
 }

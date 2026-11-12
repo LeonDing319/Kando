@@ -1,8 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { HandLandmarker, FilesetResolver, type HandLandmarkerResult, type NormalizedLandmark } from '@mediapipe/tasks-vision'
 import type { CSSProperties } from 'react'
+import { harpStatus } from './harp' // DEBUG
+
+// 握拳多久退出手势，以及握多久才开始显示倒计时（毫秒）
+const FIST_EXIT_MS = 3000
+const COUNTDOWN_SHOW_MS = 400
+// 握拳多久以内松开算「快速握一下」，用来切换浏览和静止
+const TOGGLE_MAX_HOLD_MS = 1000
 
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.2/wasm'
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
@@ -122,6 +130,22 @@ const panelStyle: CSSProperties = {
   WebkitBackdropFilter: 'blur(22px) saturate(100%)',
 }
 
+// 浏览模式下的握拳倒计时数字（这时屏幕上没有手势光标），跟着手掌，白色带柔光
+const countdownStyle: CSSProperties = {
+  position: 'fixed',
+  left: 0,
+  top: 0,
+  transform: 'translate(-50%, -50%)',
+  zIndex: 60,
+  pointerEvents: 'none',
+  color: '#fff',
+  fontSize: 22,
+  fontWeight: 500,
+  textShadow: '0 0 18px rgba(255,255,255,0.8), 0 0 40px rgba(170,190,255,0.6)',
+  opacity: 0,
+  transition: 'opacity 0.15s',
+}
+
 const canvasStyle: CSSProperties = {
   width: '100%',
   height: 'auto',
@@ -145,6 +169,8 @@ export default function HandTracker() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stateRef = useRef<HTMLDivElement>(null)
+  const soundRef = useRef<HTMLDivElement>(null) // DEBUG
+  const countdownRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!enabled) return
@@ -156,6 +182,26 @@ export default function HandTracker() {
     let stabilizeBuffer: number[] = []
     let mode: 'navigate' | 'fluid' = 'navigate'
     let wasFist = false
+    // 握拳不放超过 3 秒就退出手势：握住的起始时间，0 表示现在没握拳
+    let fistSince = 0
+    // 倒计时数字：静止模式下画在手势光标里（替换中心圆点）；浏览模式下没有光标，就在手掌位置单独显示
+    let shownCount = 0
+    const setCountdown = (n: number, palm: NormalizedLandmark | null) => {
+      if (n !== shownCount) {
+        shownCount = n
+        window.dispatchEvent(new CustomEvent('kando-fist-countdown', { detail: { n } }))
+      }
+      const el = countdownRef.current
+      if (!el) return
+      if (n > 0 && mode === 'navigate' && palm) {
+        el.style.left = `${(1 - palm.x) * window.innerWidth}px`
+        el.style.top = `${palm.y * window.innerHeight}px`
+        el.textContent = String(n)
+        el.style.opacity = '1'
+      } else {
+        el.style.opacity = '0'
+      }
+    }
     let lastToggleTs = 0
     let wasPinch = false
     let lastClickTs = 0
@@ -197,6 +243,7 @@ export default function HandTracker() {
         const loop = () => {
           if (cancelled || !landmarker || !video) return
           const ts = performance.now()
+          if (soundRef.current) soundRef.current.textContent = harpStatus() // DEBUG
           const result = landmarker.detectForVideo(video, ts)
           drawResult(result, canvasRef.current, video)
           window.dispatchEvent(new CustomEvent<HandLandmarkerResult>('kando-hand', { detail: result }))
@@ -207,7 +254,9 @@ export default function HandTracker() {
             // Fist toggles navigate/fluid mode — but is fully disabled while an
             // image is open. Then the only active gesture is a pinch to exit.
             const fist = isFist(hand)
-            if (!detailOpen && fist && !wasFist && ts - lastToggleTs > TOGGLE_DEBOUNCE_MS) {
+            // 握拳切换模式改成在「松开」时生效，而且只认 1 秒内的快速握拳；握住不放是要退出手势，见下面的倒计时
+            const quickFistReleased = !fist && wasFist && fistSince > 0 && ts - fistSince < TOGGLE_MAX_HOLD_MS
+            if (!detailOpen && quickFistReleased && ts - lastToggleTs > TOGGLE_DEBOUNCE_MS) {
               mode = mode === 'fluid' ? 'navigate' : 'fluid'
               lastToggleTs = ts
               const frozen = mode === 'fluid'
@@ -218,6 +267,22 @@ export default function HandTracker() {
               stabilizeBuffer = []
             }
             wasFist = fist
+
+            // 握拳不放：0.4 秒后光标中心的圆点变成倒计时 3、2、1，满 3 秒退出手势（等于点了 Hand off），中途松开就取消
+            if (fist && !detailOpen) {
+              if (!fistSince) fistSince = ts
+              const held = ts - fistSince
+              if (held >= FIST_EXIT_MS) {
+                setCountdown(0, hand[9])
+                cancelled = true
+                window.dispatchEvent(new CustomEvent('kando-hand-toggle', { detail: { enabled: false } }))
+                return
+              }
+              setCountdown(held >= COUNTDOWN_SHOW_MS ? 3 - Math.floor(held / 1000) : 0, hand[9])
+            } else {
+              fistSince = 0
+              setCountdown(0, hand[9])
+            }
 
             if (mode === 'fluid') {
               // canvas is frozen; hand stirs the fluid (via the kando-hand event above)
@@ -313,6 +378,8 @@ export default function HandTracker() {
             baseHandSize = null
             stabilizeBuffer = []
             wasFist = false
+            fistSince = 0
+            setCountdown(0, null)
             if (wasPinch) window.dispatchEvent(new CustomEvent('kando-hand-pinch', { detail: { down: false } }))
             wasPinch = false
             showState('No hand detected')
@@ -346,6 +413,7 @@ export default function HandTracker() {
 
   return (
     <div style={wrapStyle}>
+      {createPortal(<div ref={countdownRef} style={countdownStyle} />, document.body)}
       <div className="hand-panel" style={panelStyle}>
         <video ref={videoRef} playsInline muted style={{ display: 'none' }} />
         {/* 一开始就按摄像头的 4:3 占好位置，面板直接是最终大小，不会先扁后高 */}
@@ -356,6 +424,8 @@ export default function HandTracker() {
         >
           Starting camera
         </div>
+        {/* DEBUG：临时显示声音状态 */}
+        <div ref={soundRef} style={{ position: 'absolute', left: 0, right: 0, top: 6, color: '#ffe08a', fontSize: 11, textAlign: 'center' }} />
       </div>
     </div>
   )

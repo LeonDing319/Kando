@@ -51,6 +51,7 @@ const fragment = /* glsl */ `
   uniform float uTime;
   uniform vec2 uMouse;      // 像素坐标
   uniform float uPull;      // 0 到 1，鼠标离边有多近
+  uniform float uAmount;    // 0 到 1，整体效果强度：只有打开手势才有，开关时渐变
   varying vec2 vUv;
 
   vec3 hue(float h) {
@@ -71,13 +72,13 @@ const fragment = /* glsl */ `
     float sx = bendAxis(p.x, uBand.x, c, tx);
     float sy = bendAxis(p.y, uBand.y, c, ty);
     // 膨胀：左右边上内容变高，上下边上内容变宽
-    sy *= 1.0 - uFlare * tx * tx;
-    sx *= 1.0 - uFlare * ty * ty;
+    sy *= 1.0 - uFlare * uAmount * tx * tx;
+    sx *= 1.0 - uFlare * uAmount * ty * ty;
     return vec2(sx, sy) + 0.5;
   }
 
   void main() {
-    float c = mix(uBend, ${BEND_MAX.toFixed(2)}, uEnergy);
+    float c = mix(uBend, ${BEND_MAX.toFixed(2)}, uEnergy) * uAmount;
     float tx, ty;
     lensUv(vUv, c, tx, ty);
     float T = max(tx, ty);
@@ -87,8 +88,8 @@ const fragment = /* glsl */ `
       col = texture2D(uScene, vUv);
     } else {
       // 彩色描边加拖影：取 7 次，红色弯得多一点、蓝色弯得少一点，越靠边、动得越快分得越开
-      float ca = uSplit * T * (1.0 + 2.0 * uEnergy);
-      float smear = T * T * (0.16 + 0.35 * uEnergy);
+      float ca = uSplit * uAmount * T * (1.0 + 2.0 * uEnergy);
+      float smear = T * T * (0.16 + 0.35 * uEnergy) * uAmount;
       vec4 acc = vec4(0.0);
       for (int i = 0; i < 7; i++) {
         float ci = c - float(i) / 6.0 * smear;
@@ -105,9 +106,9 @@ const fragment = /* glsl */ `
       // 油膜彩光：只染有内容的地方（Mindspace 背景是透明的，用透明度判断有没有内容）
       float ink = smoothstep(0.03, 0.3, col.a);
       float h = fract(vUv.y * 0.9 + vUv.x * 0.35 + T * 0.45 + uTime * 0.03);
-      col.rgb += (hue(h) - 0.5) * 0.9 * uIri * T * T * ink * col.a;
+      col.rgb += (hue(h) - 0.5) * 0.9 * uIri * uAmount * T * T * ink * col.a;
       // 越靠边越往白里化开一点
-      col.rgb = mix(col.rgb, vec3(col.a), 0.05 * T);
+      col.rgb = mix(col.rgb, vec3(col.a), 0.05 * T * uAmount);
       col.rgb = clamp(col.rgb, vec3(0.0), vec3(col.a));
     }
 
@@ -121,7 +122,7 @@ const fragment = /* glsl */ `
     float line = exp(-abs(e) / 4.5) * 0.7;
     float halo = exp(-max(e, 0.0) / 34.0) * 0.26;
     float fill = e < 0.0 ? 0.7 : 0.0;
-    float rimAmt = clamp((line + halo + fill) * uRim, 0.0, 1.0) * 0.6;
+    float rimAmt = clamp((line + halo + fill) * uRim, 0.0, 1.0) * 0.6 * uAmount;
     vec2 q = vUv - 0.5;
     float ang = atan(q.y, q.x) / 6.28318;
     vec3 rimCol = mix(hue(ang + uTime * 0.05), vec3(1.0), uRimWhite);
@@ -153,7 +154,9 @@ export function EdgeLens() {
   const resRef = React.useRef<LensResources | null>(null);
 
   React.useEffect(() => {
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true });
+    // 用 8 位、按屏幕亮度存的格式：比高精度格式省一半显存带宽，暗部也不会出现色带
+    const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
+    target.texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
@@ -171,6 +174,7 @@ export function EdgeLens() {
         uTime: { value: 0 },
         uMouse: { value: new THREE.Vector2(-9999, -9999) },
         uPull: { value: 0 },
+        uAmount: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -222,14 +226,28 @@ export function EdgeLens() {
   }, []);
 
 
+  // 只有打开手势（Hand on）才有边缘效果
+  const handOn = React.useRef(false);
+  React.useEffect(() => {
+    const onToggle = (e: Event) => {
+      handOn.current = !!(e as CustomEvent<{ enabled: boolean }>).detail?.enabled;
+    };
+    window.addEventListener("kando-hand-toggle", onToggle);
+    return () => window.removeEventListener("kando-hand-toggle", onToggle);
+  }, []);
+  const amount = React.useRef(0);
+
   const lastCam = React.useRef(new THREE.Vector3());
   const smooth = React.useRef({ energy: 0, pull: 0, mouse: new THREE.Vector2(-9999, -9999) });
 
   // 优先级 1：接管这一帧的绘制。先把场景画到看不见的画布，再过滤镜画到屏幕
   useFrame((state) => {
     const res = resRef.current;
-    // 滤镜还没准备好的那一帧，照常直接画
-    if (!res) {
+    // 开关手势时效果在约半秒内渐显渐隐；完全关掉时直接画，不走滤镜，省性能
+    amount.current += ((handOn.current ? 1 : 0) - amount.current) * 0.08;
+    if (!handOn.current && amount.current < 0.005) amount.current = 0;
+    // 滤镜还没准备好，或者效果完全关着，照常直接画
+    if (!res || amount.current === 0) {
       gl.render(state.scene, state.camera);
       return;
     }
@@ -262,6 +280,7 @@ export function EdgeLens() {
     );
     u.uEnergy.value = s.energy;
     u.uPull.value = s.pull;
+    u.uAmount.value = amount.current;
     u.uTime.value = state.clock.elapsedTime;
     // 屏幕坐标原点在左上，滤镜里原点在左下，所以要上下翻一下
     u.uMouse.value.set(s.mouse.x * dpr, (size.height - s.mouse.y) * dpr);

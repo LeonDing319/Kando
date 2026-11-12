@@ -309,10 +309,29 @@ const dotStyle: CSSProperties = {
   boxShadow: '0 0 4px rgba(0, 0, 0, 0.35)',
 }
 
+// 握拳倒计时时，光标中心的圆点换成数字 3、2、1
+const countStyle: CSSProperties = {
+  position: 'absolute',
+  left: 0,
+  top: 0,
+  transform: 'translate(-50%, -50%)',
+  color: '#fff',
+  fontSize: 22,
+  fontWeight: 500,
+  lineHeight: 1,
+  textShadow: '0 0 6px rgba(0, 0, 0, 0.45)',
+}
+
 export default function FluidFeedback() {
   // Active only when Hand on AND the fist gesture has switched to fluid mode.
   const [active, setActive] = useState(false)
   const overlayRef = useRef<HTMLDivElement>(null)
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    const onCount = (e: Event) => setCount((e as CustomEvent<{ n: number }>).detail?.n ?? 0)
+    window.addEventListener('kando-fist-countdown', onCount)
+    return () => window.removeEventListener('kando-fist-countdown', onCount)
+  }, [])
   const reticleRef = useRef<HTMLDivElement>(null)
   const ringRef = useRef<HTMLDivElement>(null)
 
@@ -452,7 +471,7 @@ export default function FluidFeedback() {
       <div ref={overlayRef} style={overlayStyle} aria-hidden />
       <div ref={reticleRef} style={reticleStyle} aria-hidden>
         <div ref={ringRef} style={ringStyle} />
-        <div style={dotStyle} />
+        {count > 0 ? <div style={countStyle}>{count}</div> : <div style={dotStyle} />}
       </div>
     </>
   )

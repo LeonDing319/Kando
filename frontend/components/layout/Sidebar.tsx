@@ -112,6 +112,12 @@ export default function Sidebar() {
   }
 
   const [handEnabled, setHandEnabled] = useState(false)
+  // 手势也可能被别处关掉（握拳 3 秒倒计时），按钮文字跟着变
+  useEffect(() => {
+    const onToggle = (e: Event) => setHandEnabled(!!(e as CustomEvent<{ enabled: boolean }>).detail?.enabled)
+    window.addEventListener('kando-hand-toggle', onToggle)
+    return () => window.removeEventListener('kando-hand-toggle', onToggle)
+  }, [])
   const toggleHand = () => {
     const next = !handEnabled
     setHandEnabled(next)
