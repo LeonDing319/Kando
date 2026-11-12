@@ -29,7 +29,7 @@ const MOUSE_REACH_PX = 240; // 光标离边多近时边框开始鼓起来
 const BULGE_PX = 166; // 边框鼓包最多鼓进来多少（屏幕点，不是物理像素）
 const BULGE_SPREAD_PX = 90; // 鼓包横向有多宽（光标越远越宽越平）
 const BULGE_FAR = 0.3; // 光标离某条边很远时，那条边还保留多少起伏（0 就是完全不动）
-const HAND_SETTLE_MS = 2000; // 识别到手以后等多久才出现边缘效果
+const HAND_SETTLE_MS = 0; // 识别到手以后等多久才出现边缘效果（0 就是手一出现立刻出现）
 const HAND_GONE_MS = 1000; // 手离开镜头多久后边缘效果开始消失
 const SPEED_FULL = 3; // 画面每帧移动多少（场景单位）算「最快」
 const HAND_STALE_MS = 250; // 多久没收到手的位置，就改回跟鼠标
@@ -287,7 +287,7 @@ export function EdgeLens() {
   useFrame((state) => {
     const res = resRef.current;
     // 开关手势时效果在约半秒内渐显渐隐；完全关掉时直接画，不走滤镜，省性能
-    // 打开手势、识别到手并且手持续在镜头里满 2 秒，效果才出现；手离开 1 秒后慢慢消失
+    // 打开手势、识别到手就出现；手离开 1 秒后慢慢消失
     const nowMs = performance.now();
     const hr = handRaw.current;
     const handSettled = handOn.current && nowMs - hr.at < HAND_GONE_MS && nowMs - hr.since >= HAND_SETTLE_MS;
