@@ -14,19 +14,19 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
 // ── 可调参数，改视觉先看这里 ──
-const SIDE_BAND = 0.142; // 左右窄带占屏幕宽度的比例
-const SIDE_BAND_MAX_PX = 224; // 左右窄带最宽多少像素
-const TB_BAND = 0.203; // 上下窄带占屏幕高度的比例
-const TB_BAND_MAX_PX = 182; // 上下窄带最宽多少像素
+const SIDE_BAND = 0.128; // 左右窄带占屏幕宽度的比例
+const SIDE_BAND_MAX_PX = 202; // 左右窄带最宽多少像素
+const TB_BAND = 0.183; // 上下窄带占屏幕高度的比例
+const TB_BAND_MAX_PX = 164; // 上下窄带最宽多少像素
 const BEND = 0.95; // 静止时的弯折强度（已接近上限 1，再大边上内容会翻折回来）
 const BEND_MAX = 1.0; // 快速移动时弯折最多加到多少（再大内容会折回来，1 是上限）
-const FLARE = 0.536; // 靠边膨胀
-const SPLIT = 0.242; // 彩色描边
-const IRIDESCENCE = 0.696; // 油膜彩光
-const RIM = 2.42; // 彩虹边框（深色背景上比原网站调强一些才看得见）
+const FLARE = 0.482; // 靠边膨胀
+const SPLIT = 0.218; // 彩色描边
+const IRIDESCENCE = 0.626; // 油膜彩光
+const RIM = 2.18; // 彩虹边框（深色背景上比原网站调强一些才看得见）
 const RIM_WHITE = 0.22; // 边框颜色掺白的比例，越大越淡
 const MOUSE_REACH_PX = 240; // 光标离边多近时边框开始鼓起来
-const BULGE_PX = 216; // 边框鼓包最多鼓进来多少（屏幕点，不是物理像素）
+const BULGE_PX = 194; // 边框鼓包最多鼓进来多少（屏幕点，不是物理像素）
 const BULGE_SPREAD_PX = 90; // 鼓包横向有多宽（光标越远越宽越平）
 const BULGE_FAR = 0.3; // 光标离某条边很远时，那条边还保留多少起伏（0 就是完全不动）
 const HAND_SETTLE_MS = 0; // 识别到手以后等多久才出现边缘效果（0 就是手一出现立刻出现）
@@ -37,7 +37,7 @@ const HAND_STALE_MS = 250; // 多久没收到手的位置，就改回跟鼠标
 const CURSOR_SPEED_FULL_PX = 28; // 光标每帧移动多少屏幕点算「最快」
 const CURSOR_ENERGY = 1.0; // 光标移动最多给弯折和彩边加多少力
 const CURSOR_BULGE_BOOST = 0.9; // 光标移动最快时鼓包再高多少（0.9 就是高 90%）
-const WAVE_PX = 35.8; // 鼓包两侧荡开的波纹最多多高（屏幕点）
+const WAVE_PX = 32.2; // 鼓包两侧荡开的波纹最多多高（屏幕点）
 const WAVE_LENGTH_PX = 42; // 波纹一个起伏有多长
 
 const vertex = /* glsl */ `
