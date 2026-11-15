@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
+
 // Agent 面板：点水晶球右下角的 Agent 按钮后，从右边滑出的黑底面板。
 // 上面是这一轮的推理轨迹，下面的 History 是这个主题里 Agent 以前带回的节点，每个一张横向卡片。
 // 水晶球区域的 Agent 按钮这时藏起来，换成面板右下角的金色 Run Agent，两个是同一个入口。
@@ -73,20 +75,20 @@ export default function AgentPanel({
   onRun: () => void
   onSelect: (id: string) => void
 }) {
+  // 轨迹每多一步或多一行，就滚到最底下，让最新的一步一直露在眼前。
+  // 跑完 History 多一张卡片，轨迹区会变矮，也要再滚一次
+  const traceAreaRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const area = traceAreaRef.current
+    if (area) area.scrollTo({ top: area.scrollHeight, behavior: 'smooth' })
+  }, [steps, error, nodes.length])
+
   return (
     <div className="agent_panel">
-      <div className="agent_panel_scroll">
+      {/* 上半部分固定不动：标题和 History 卡片。卡片多了在自己的区域里滚 */}
+      <div className="agent_panel_top">
         <div className="agent_panel_title">Kando Agent</div>
-
-        {steps.length > 0 && (
-          <section className="agent_section">
-            <div className="agent_section_label">{running ? 'Thinking' : 'Last run'}</div>
-            <TraceView steps={steps} />
-            {error && <div className="agent_error">{error}</div>}
-          </section>
-        )}
-
-        <section className="agent_section">
+        <section className="agent_section agent_history">
           <div className="agent_section_label">History · {nodes.length}</div>
           {nodes.length === 0 ? (
             <div className="agent_empty">Nothing yet. Run the Agent to bring back something new for this theme.</div>
@@ -115,6 +117,17 @@ export default function AgentPanel({
             </div>
           )}
         </section>
+      </div>
+
+      {/* 下半部分是推理轨迹：新的一步从底部长出来，旧的往上走，走到 History 下沿就被盖住 */}
+      <div className="agent_trace_area" ref={traceAreaRef}>
+        {steps.length > 0 && (
+          <section className="agent_section">
+            <div className="agent_section_label">{running ? 'Thinking' : 'Last run'}</div>
+            <TraceView steps={steps} />
+            {error && <div className="agent_error">{error}</div>}
+          </section>
+        )}
       </div>
 
       <div className="agent_panel_footer">

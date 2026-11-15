@@ -840,15 +840,33 @@ a {
   color: var(--glass-text-bright);
 }
 
-.agent_panel_scroll {
+.agent_panel_top {
+  flex: 0 0 auto;
+  padding: 56px 28px 0 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  position: relative;
+  z-index: 1;
+}
+
+/* History 最多占面板一半高，卡片再多就在自己的区域里滚 */
+.agent_history {
+  max-height: 42vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 16px;
+}
+
+.agent_trace_area {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 56px 28px 16px 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
+  padding: 8px 28px 16px 28px;
+  /* 顶部渐隐 43px（原 36px 加大 20%）：轨迹往上走时像是藏进 History 下面 */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 43px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 43px);
 }
 
 .agent_panel_title {
