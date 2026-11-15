@@ -10,6 +10,7 @@
 """
 
 import json
+import random
 import re
 import sys
 from typing import Callable
@@ -31,6 +32,22 @@ from agent.profile import ProfileError, get_profile, profile_is_current  # noqa:
 AGENT_DIR = Path(__file__).resolve().parent
 INTENT_PROMPT = AGENT_DIR / "intent_prompt.md"
 WRITE_PROMPT = AGENT_DIR / "write_prompt.md"
+# 跑完时随机配一句名言。用核实过出处的真实原话，不让模型现编，免得张冠李戴
+QUOTES = [
+    ("We shall not cease from exploration, and the end of all our exploring will be "
+     "to arrive where we started and know the place for the first time.", "T. S. Eliot"),
+    ("I have no special talents. I am only passionately curious.", "Albert Einstein"),
+    ("Imagination is more important than knowledge.", "Albert Einstein"),
+    ("Equipped with his five senses, man explores the universe around him "
+     "and calls the adventure Science.", "Edwin Hubble"),
+    ("Look up at the stars and not down at your feet.", "Stephen Hawking"),
+    ("The universe is under no obligation to make sense to you.", "Neil deGrasse Tyson"),
+    ("Not all those who wander are lost.", "J. R. R. Tolkien"),
+    ("Stay hungry. Stay foolish.", "Stewart Brand, quoted by Steve Jobs"),
+    ("Every portrait that is painted with feeling is a portrait of the artist, not of the sitter.",
+     "Oscar Wilde"),
+    ("Philosophy begins in wonder.", "Plato"),
+]
 MAX_SEARCH_ROUNDS = 3   # 最多搜三轮
 RESULTS_PER_QUERY = 6   # 每个搜索词取前几条结果
 # 链接里这些参数只是来源统计，去掉不影响打开
@@ -112,7 +129,7 @@ def results_text(results: list[dict]) -> str:
 
 class Trace:
     """推理轨迹：Agent 每做一步就记一条，同时通过 emit 推给前端实时显示，跑完和节点一起存下来。
-    每条的样子：{id, tool, args, status: running / done / error, result: [几行结果]}"""
+    每条的样子：{id, tool, args, status: running / done / error / complete, result: [几行结果]}"""
 
     def __init__(self, emit: Callable[[dict], None]):
         self.emit = emit
@@ -133,6 +150,14 @@ class Trace:
     def done(self, step: dict, *lines: str) -> None:
         step["result"].extend(t for t in lines if t)
         step["status"] = "done"
+        self._push(step)
+
+    def complete(self, *lines: str) -> None:
+        """最后一步：整轮完成。状态单独记成 complete，前端用金色星星而不是绿点。"""
+        step = {"id": len(self.steps), "tool": "Complete", "args": "", "status": "complete",
+                "result": [t for t in lines if t]}
+        self.steps.append(step)
+        self.current = step
         self._push(step)
 
     def fail(self, message: str) -> None:
@@ -247,6 +272,10 @@ def _run(theme_id: int, trace: Trace) -> dict:
                     else embedding.embed_title(text))
     title_vector = embedding.embed_title(answer["title"])
     trace.done(step, "Placed in space, linked to the nearest nodes")
+
+    quote, author = random.choice(QUOTES)
+    trace.complete(f'Brought "{answer["title"].strip()}" back to your Mindspace.',
+                   f"\u201c{quote}\u201d  {author}")
 
     return {
         "title": answer["title"].strip(),

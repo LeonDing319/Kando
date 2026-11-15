@@ -10,7 +10,7 @@ export type TraceStep = {
   id: number
   tool: string
   args: string
-  status: 'running' | 'done' | 'error'
+  status: 'running' | 'done' | 'error' | 'complete'
   result: string[]
 }
 
@@ -24,19 +24,27 @@ export type AgentNode = {
 }
 
 // 推理轨迹：每一步一行，左边一个圆点（跑完绿色，正在跑灰色闪烁，出错红色），
-// 加粗的工具名，括号里是参数，下面用 └ 接结果
+// 加粗的工具名，括号里是参数，下面用 └ 接结果。
+// 最后一步是整轮完成：圆点换成发光的金色星星，第二行是一句名言
 export function TraceView({ steps }: { steps: TraceStep[] }) {
   return (
     <ol className="agent_trace">
       {steps.map((s) => (
         <li key={s.id} className="agent_trace_step">
           <div className="agent_trace_head">
-            <span className={`agent_trace_dot ${s.status}`} />
+            {s.status === 'complete' ? (
+              <span className="agent_trace_star">✦</span>
+            ) : (
+              <span className={`agent_trace_dot ${s.status}`} />
+            )}
             <span className="agent_trace_tool">{s.tool}</span>
             {s.args && <span className="agent_trace_args">({s.args})</span>}
           </div>
           {s.result.map((line, i) => (
-            <div key={i} className="agent_trace_line">
+            <div
+              key={i}
+              className={`agent_trace_line${s.status === 'complete' ? (i === 0 ? ' complete' : ' quote') : ''}`}
+            >
               <span className="agent_trace_branch">{i === 0 ? '└' : ''}</span>
               <span>{line}</span>
             </div>

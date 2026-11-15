@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import ThemeGraph3D from './ThemeGraph3D'
 import AgentPanel, { TraceView, type AgentNode, type TraceStep } from './AgentPanel'
+import { playChime } from './chime'
 
 type Material = {
   id: number | string
@@ -258,6 +259,7 @@ export default function ThemeGraphCard({
               return next.sort((a, b) => a.id - b.id)
             })
           } else if (event.type === 'node') {
+            playChime()
             setReloadCounter((c) => c + 1)
             window.dispatchEvent(new CustomEvent('kando:media-changed'))
           } else if (event.type === 'error') {

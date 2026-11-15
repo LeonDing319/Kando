@@ -1115,6 +1115,24 @@ a {
   word-break: break-word;
 }
 
+/* 完成那一步：金色发光星星，第一行亮白，第二行是名言 */
+.agent_trace_star {
+  flex: 0 0 10px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--glass-gold);
+  animation: sparkle_glow 2s ease-in-out infinite;
+}
+
+.agent_trace_line.complete {
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.agent_trace_line.quote {
+  font-style: italic;
+  color: rgba(255, 228, 154, 0.85);
+}
+
 .agent_trace_branch {
   flex: 0 0 10px;
   color: rgba(255, 255, 255, 0.35);

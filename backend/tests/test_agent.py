@@ -109,8 +109,10 @@ def test_run_expand_searches_again_when_results_are_not_enough(temp_db, monkeypa
     assert result["image_vector"] == [0.0, 1.0]  # 有图就用图片向量，图谱才能连线
     tools = [step["tool"] for step in result["trace"]]
     assert tools == ["ReadMindspace", "InferIntent", "WebSearch", "Judge", "WebSearch", "Judge",
-                     "Write", "FindImage", "Embed"]
-    assert all(step["status"] == "done" for step in result["trace"])
+                     "Write", "FindImage", "Embed", "Complete"]
+    assert all(step["status"] == "done" for step in result["trace"][:-1])
+    assert result["trace"][-1]["status"] == "complete"
+    assert "Pioneer Plaque" in result["trace"][-1]["result"][0]
 
 
 def test_node_without_image_uses_text_vector(temp_db, monkeypatch):
