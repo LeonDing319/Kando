@@ -248,7 +248,8 @@ def _run(theme_id: int, trace: Trace) -> dict:
     subject = (answer.get("subject") or answer["title"]).strip()
     trace.done(step, answer.get("reason", ""), f"{len(sources)} sources picked")
 
-    # 按顺序打开来源网页：第一个能打开的当来源链接，第一张合格的封面图当节点图片
+    # 找图，一道不行换下一道：来源网页封面图 → 维基百科词条主图 → 再搜一轮的网页封面图 → 维基共享资源。
+    # 第一个能打开的来源网页当来源链接
     step = trace.start("FindImage", subject)
     log = lambda text: trace.line(step, text)  # noqa: E731
     source_url, image_file = None, None
@@ -260,16 +261,31 @@ def _run(theme_id: int, trace: Trace) -> dict:
             image_file = found
             if source_url:
                 break
+    # 后面三道依次用标准名和找图关键词各试一遍，比如论文全名找不到，就用它最有名的模型名
+    names = list(dict.fromkeys(n for n in (subject, (answer.get("image_query") or "").strip()) if n))
+    for name in names:
+        if image_file is None:
+            image_file = cover.download_wikipedia_image(name, answer["body"], log, trusted=name == subject)
+    tried = set(sources)
+    for name in names:
+        if image_file is not None:
+            break
+        extra = [clean_url(r["url"]) for r in llm.search(name, count=RESULTS_PER_QUERY)]
+        for url in [u for u in extra if u not in tried][:4]:
+            tried.add(url)
+            image_file = cover.download_cover(url, subject, answer["body"], log)[1]
+            if image_file:
+                break
+    for name in names:
+        if image_file is None:
+            image_file = cover.download_commons_image(name, answer["body"], log)
     if image_file is None:
-        image_file = cover.download_wikipedia_image(subject, answer["body"], log)
-    trace.done(step, "" if image_file else "No suitable image, node will show without one")
+        raise ExpandError(f"No image found for {subject}. Run the Agent again.")
+    trace.done(step)
 
-    # 算向量，让新节点在空间里有位置，图谱才能按距离给它连线。
-    # 没图时用文字向量代替：Qwen 的向量模型里图片和文字在同一个空间，可以直接比
+    # 算向量，让新节点在空间里有位置，图谱才能按距离给它连线
     step = trace.start("Embed", "Qwen3 VL")
-    text = f"{answer['title']}. {answer['body']}"
-    image_vector = (embedding.embed_image(str(db.UPLOADS_DIR / image_file)) if image_file
-                    else embedding.embed_title(text))
+    image_vector = embedding.embed_image(str(db.UPLOADS_DIR / image_file))
     title_vector = embedding.embed_title(answer["title"])
     trace.done(step, "Placed in space, linked to the nearest nodes")
 

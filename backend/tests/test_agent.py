@@ -115,22 +115,26 @@ def test_run_expand_searches_again_when_results_are_not_enough(temp_db, monkeypa
     assert "Pioneer Plaque" in result["trace"][-1]["result"][0]
 
 
-def test_node_without_image_uses_text_vector(temp_db, monkeypatch):
+def test_run_fails_when_no_image_found_anywhere(temp_db, monkeypatch):
     replies = iter([
         {"summary": "s"},
         {"intent": "i", "direction": "d", "queries": ["q"]},
         {"enough": True, "subject": "X", "title": "T", "body": "B", "sources": [0]},
     ])
     monkeypatch.setattr(llm, "chat", lambda body, timeout=60: fake_reply(next(replies)))
-    monkeypatch.setattr(llm, "search", lambda q, count=8: [{"url": "https://e.com", "title": "t"}])
-    monkeypatch.setattr(cover, "download_cover", lambda url, subject, body, log: (True, None))
-    monkeypatch.setattr(cover, "download_wikipedia_image", lambda subject, body, log: None)
-    monkeypatch.setattr(embedding, "embed_title", lambda text: [len(text), 1.0])
+    monkeypatch.setattr(llm, "search", lambda q, count=8: [{"url": f"https://e.com/{q}", "title": "t"}])
+    tried = []
+    monkeypatch.setattr(cover, "download_cover", lambda url, subject, body, log: tried.append(url) or (True, None))
+    monkeypatch.setattr(cover, "download_wikipedia_image",
+                        lambda subject, body, log, trusted=True: tried.append("wiki"))
+    monkeypatch.setattr(cover, "download_commons_image", lambda subject, body, log: tried.append("commons"))
 
-    result = expand.run_expand(temp_db)
-
-    assert result["image_file"] is None
-    assert result["image_vector"] == [len("T. B"), 1.0]
+    events = []
+    with pytest.raises(expand.ExpandError):
+        expand.run_expand(temp_db, emit=events.append)
+    # 四道都试过：来源网页、维基百科、按标准名再搜、维基共享资源
+    assert tried == ["https://e.com/q", "wiki", "https://e.com/X", "commons"]
+    assert events[-1]["tool"] == "FindImage" and events[-1]["status"] == "error"
 
 
 def test_same_name_ignores_case_and_punctuation():

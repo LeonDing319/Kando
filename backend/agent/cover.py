@@ -62,6 +62,7 @@ CHECK_PROMPT = (
 Log = Callable[[str], None]
 
 WIKI_SEARCH = "https://en.wikipedia.org/w/rest.php/v1/search/page"
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
 
 
@@ -135,8 +136,10 @@ def download_cover(page_url: str, subject: str, body: str, log: Log) -> tuple[bo
     return True, save_if_relevant(cover_url, subject, body, where, log)
 
 
-def download_wikipedia_image(subject: str, body: str, log: Log) -> str | None:
-    """来源网页都没有合格的图时，再试维基百科同名词条的主图。"""
+def download_wikipedia_image(subject: str, body: str, log: Log, trusted: bool = True) -> str | None:
+    """维基百科同名词条的主图，词条名必须和要找的名字完全对上。
+    用标准名查到的直接信任，不再让模型认图：模型常认不出不太有名的人的脸，会把本人照片误判成不相关。
+    用找图关键词查到的（比如论文的模型名）还要看图核对。"""
     try:
         image_url = wikipedia_image_url(subject)
     except (httpx.HTTPError, ValueError):
@@ -145,7 +148,37 @@ def download_wikipedia_image(subject: str, body: str, log: Log) -> str | None:
     if image_url is None:
         log(f"Wikipedia: no article image for {subject}")
         return None
-    return save_if_relevant(image_url, subject, body, "Wikipedia", log)
+    return save_if_relevant(image_url, subject, body, "Wikipedia", log, check=not trusted)
+
+
+def commons_image_urls(subject: str) -> list[str]:
+    """在维基共享资源（Wikimedia Commons）的图片库里按名字搜，取前几张图的地址。"""
+    resp = httpx.get(COMMONS_API, params={
+        "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6,
+        "gsrsearch": f"filetype:bitmap {subject}", "gsrlimit": 4,
+        "prop": "imageinfo", "iiprop": "url", "iiurlwidth": 1600,
+    }, headers=HEADERS, timeout=15, follow_redirects=True)
+    resp.raise_for_status()
+    pages = sorted((resp.json().get("query") or {}).get("pages", {}).values(),
+                   key=lambda p: p.get("index", 0))
+    return [p["imageinfo"][0].get("thumburl") or p["imageinfo"][0]["url"]
+            for p in pages if p.get("imageinfo")]
+
+
+def download_commons_image(subject: str, body: str, log: Log) -> str | None:
+    """最后一道：维基共享资源里按名字搜到的图，逐张看图核对。"""
+    try:
+        urls = commons_image_urls(subject)
+    except (httpx.HTTPError, ValueError):
+        log(f"Wikimedia Commons: lookup failed for {subject}")
+        return None
+    if not urls:
+        log(f"Wikimedia Commons: nothing found for {subject}")
+    for url in urls:
+        found = save_if_relevant(url, subject, body, "Wikimedia Commons", log)
+        if found:
+            return found
+    return None
 
 
 def duplicates_collection(vec: list[float]) -> str | None:
@@ -160,8 +193,10 @@ def duplicates_collection(vec: list[float]) -> str | None:
     return items[best]["title"] if sims[best] >= DUPLICATE_SIM else None
 
 
-def save_if_relevant(image_url: str, subject: str, body: str, where: str, log: Log) -> str | None:
-    """下载图片，太小、和内容无关、和已有收藏重复都不要，合格的存进 uploads。"""
+def save_if_relevant(image_url: str, subject: str, body: str, where: str, log: Log,
+                     check: bool = True) -> str | None:
+    """下载图片，太小、和内容无关、和已有收藏重复都不要，合格的存进 uploads。
+    check=False 表示来源已经足够可靠，跳过看图核对。"""
     try:
         resp = httpx.get(image_url, headers=HEADERS, timeout=20, follow_redirects=True)
         resp.raise_for_status()
@@ -174,7 +209,7 @@ def save_if_relevant(image_url: str, subject: str, body: str, where: str, log: L
         log(f"{where}: image too small, skipped")
         return None
     try:
-        relevant = shows_subject(img, subject, body)
+        relevant = shows_subject(img, subject, body) if check else True
     except llm.LLMError:
         log(f"{where}: image check failed")
         return None
