@@ -507,10 +507,11 @@ a {
     transform: translateX(calc(102px - 50vw)) translateY(0) scale(0.04);
     filter: blur(8px);
   }
+  /* 结束时滤镜写 none 而不是 blur(0)：留着任何滤镜都会让里面卡片的磨砂透不到背景 */
   to {
     opacity: 1;
     transform: translateX(0) translateY(0) scale(1);
-    filter: blur(0);
+    filter: none;
   }
 }
 
@@ -609,23 +610,24 @@ a {
   position: relative;
   aspect-ratio: 1 / 1;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--glass-border);
+  /* 和 Upload 卡片同一套 Liquid Glass：近乎透明的底、15px 模糊（写在组件行内样式里）、白色内描边 */
+  background: rgba(255, 255, 255, 0.01);
+  border: none;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -1.5px 0 rgba(255, 255, 255, 0.10),
-    0 8px 32px rgba(0, 0, 0, 0.45);
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1.5px 0 rgba(255, 255, 255, 0.7),
+    inset 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset -1.3px 0 0 rgba(255, 255, 255, 0.18),
+    inset 0 -12px 28px -10px rgba(255, 255, 255, 0.5);
   color: #fff;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s;
 }
 
 .themes_card:hover {
-  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.06);
   transform: translateY(-2px);
 }
 

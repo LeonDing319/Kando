@@ -111,7 +111,12 @@ export default function ThemesClient({
                 key={theme.id}
                 className="themes_card"
                 onClick={() => setActiveTheme(theme)}
-                style={{ cursor: 'pointer' }}
+                style={{
+                  cursor: 'pointer',
+                  // 磨砂写在行内：写在 class 里背景近乎透明时浏览器会省掉不画
+                  backdropFilter: 'blur(15px) saturate(100%)',
+                  WebkitBackdropFilter: 'blur(15px) saturate(100%)',
+                }}
               >
                 <CardImage materials={theme.materials} coverId={theme.cover_id} />
                 <div className="themes_card_meta">
