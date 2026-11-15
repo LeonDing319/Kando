@@ -18,7 +18,7 @@ export type GraphNode = {
 export type GraphEdge = { source: string; target: string; similarity: number }
 
 const SPHERE_R = 0.42
-// 整团的半径。2.52 加大约 15% 到 2.9：球之间拉开一点，最外圈转动时会在弹窗边缘被裁掉、转回来再出现
+// 整团的半径，2.9 是上限，不再加大。最外圈转动时会在弹窗边缘被裁掉、转回来再出现
 const CLOUD_R = 2.9
 const CLICK_MOVE_PX = 5
 
@@ -40,7 +40,8 @@ function layout3D(nodes: GraphNode[], edges: GraphEdge[]): Map<string, THREE.Vec
   const pairs = edges
     .map((e) => {
       const t = hi > lo ? (e.similarity - lo) / (hi - lo) : 0.5
-      return [index.get(e.source), index.get(e.target), 1.2 + (1 - t) * 1.4] as const
+      // 连线理想长度：最像 1.1，最不像 2.8（原来 1.2 到 2.6），远近差距拉开一点，球大小和整团半径不变
+      return [index.get(e.source), index.get(e.target), 1.1 + (1 - t) * 1.7] as const
     })
     .filter((p): p is readonly [number, number, number] => p[0] !== undefined && p[1] !== undefined)
 
