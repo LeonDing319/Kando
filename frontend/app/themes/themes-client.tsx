@@ -28,13 +28,12 @@ function formatDate(ts: number): string {
   return `${y} / ${m} / ${day}`
 }
 
-// 卡片封面排版，按图片数往下取最近的版式：
-// 6 张及以上：一张大图占左上角，另外 5 张小图排在它右边和下面，多出来的在最后一张角上标 +N
-// 4 到 5 张：四宫格；2 到 3 张：并排两张；1 张：只放这一张
-// 封面只放用户自己收藏的图，Agent 带回的节点只在图谱里出现
+// 卡片封面排版：6 张以内有几张放几张，超过 6 张放 6 张，最后一张角上标 +N
+// 1 张：整张；2 张：并排；3 张：左边一张大的，右边上下两张；4 张：四宫格；
+// 5 张：左边一张大的，右边四宫格；6 张：一张大图占左上角，另外 5 张排在它右边和下面
+// 用户收藏的图和 Agent 带回的图都算
 function CardImage({ materials }: { materials: Material[] }) {
   const previews = materials
-    .filter((m) => m.type === 'image')
     .map((m) => m.preview_url)
     .filter((u): u is string => !!u)
 
@@ -42,8 +41,7 @@ function CardImage({ materials }: { materials: Material[] }) {
     return <div className="themes_card_image themes_card_image_empty" />
   }
 
-  const count =
-    previews.length >= 6 ? 6 : previews.length >= 4 ? 4 : previews.length >= 2 ? 2 : 1
+  const count = Math.min(previews.length, 6)
   const show = previews.slice(0, count)
   const overflow = previews.length - count
 

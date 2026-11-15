@@ -650,7 +650,9 @@ a {
 
 .themes_card_image_1,
 .themes_card_image_2,
+.themes_card_image_3,
 .themes_card_image_4,
+.themes_card_image_5,
 .themes_card_image_6 {
   display: grid;
   gap: 2px;
@@ -663,6 +665,26 @@ a {
 .themes_card_image_4 {
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
+}
+
+/* 3 张：两列两行，第一张占满左边一列 */
+.themes_card_image_3 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.themes_card_image_3 .themes_card_image_tile:first-child {
+  grid-row: span 2;
+}
+
+/* 5 张：三列两行，第一张占满左边一列，剩下 4 张在右边排成四宫格 */
+.themes_card_image_5 {
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: 1fr 1fr;
+}
+
+.themes_card_image_5 .themes_card_image_tile:first-child {
+  grid-row: span 2;
 }
 
 /* 三乘三的格子，第一张横竖各占两格，剩下 5 张自动填进右边一列和最下一行 */
