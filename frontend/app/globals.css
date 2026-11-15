@@ -864,9 +864,9 @@ a {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px 28px 16px 28px;
-  /* 顶部渐隐 43px（原 36px 加大 20%）：轨迹往上走时像是藏进 History 下面 */
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 43px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 43px);
+  /* 顶部渐隐 52px（36 → 43 → 52，每次加大约 20%）：轨迹往上走时像是藏进 History 下面 */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 52px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 52px);
 }
 
 .agent_panel_title {
