@@ -61,10 +61,15 @@ def init_db() -> None:
                 body TEXT NOT NULL DEFAULT '',
                 image_vector TEXT NOT NULL DEFAULT '',
                 title_vector TEXT NOT NULL DEFAULT '',
+                source TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL
             )
             """
         )
+        # 来源链接是后加的字段，已有的库补上这一列
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(materials)")]
+        if "source" not in columns:
+            conn.execute("ALTER TABLE materials ADD COLUMN source TEXT NOT NULL DEFAULT ''")
 
 
 def seed_materials_from_csv(csv_path: Path = MATERIALS_CSV) -> None:
@@ -136,6 +141,7 @@ def _row_to_material(row) -> dict:
         "theme_id": row["theme_id"],
         "title": row["title"],
         "body": row["body"],
+        "source": row["source"],
         "image_vector": json.loads(row["image_vector"]) if row["image_vector"] else None,
         "title_vector": json.loads(row["title_vector"]) if row["title_vector"] else None,
     }
@@ -158,15 +164,15 @@ def list_unassigned_images() -> list[dict]:
 
 def insert_material(*, url: str, material_type: str, theme_id: str, title: str = "",
                     body: str = "", image_vector: list[float] | None = None,
-                    title_vector: list[float] | None = None) -> int:
+                    title_vector: list[float] | None = None, source: str = "") -> int:
     with get_connection() as conn:
         cur = conn.execute(
-            "INSERT INTO materials (url, type, theme_id, title, body, image_vector, title_vector, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO materials (url, type, theme_id, title, body, image_vector, title_vector, source, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (url, material_type, theme_id, title, body,
              json.dumps(image_vector) if image_vector else "",
              json.dumps(title_vector) if title_vector else "",
-             int(time.time())),
+             source, int(time.time())),
         )
         return cur.lastrowid
 

@@ -3,7 +3,6 @@ uvicorn[standard]
 httpx
 python-dotenv
 python-multipart
-claude-agent-sdk
 numpy
 pillow
 torch

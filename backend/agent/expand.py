@@ -1,185 +1,196 @@
-"""Kando 视角拓展 Agent. 跑：python -m agent.expand <theme_id>"""
+"""Kando 拓展 Agent，对应 PRD 5.2 Agent Loop。调试运行：python -m agent.expand <theme_id>
 
+1. 用户画像：读整个 Mindspace，存进长期记忆（见 profile.py）
+2. 意图推理：读画像、当前主题和已带回过的节点，想清楚往哪个方向拓展，给出搜索词
+3. 搜索：后端调用 DeepSeek 搜索接口，保证每次都真的去搜
+4. 判断并生成：模型读搜索结果，不够就换词再搜（最多 3 轮），够了就写新节点
+
+第 3、4 步是一个循环，这就是 Agent 的 loop：模型自己决定要不要继续搜。
+最后从选中的来源网页取一张封面图（见 cover.py）。
+"""
+
+import json
 import sys
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BACKEND_DIR / ".env")
 sys.path.insert(0, str(BACKEND_DIR))
 
-import asyncio
-import json
-from typing import Any
+import db  # noqa: E402
+import llm  # noqa: E402
+from agent import cover  # noqa: E402
+from agent.profile import get_profile  # noqa: E402
 
-from claude_agent_sdk import (
-    query,
-    tool,
-    create_sdk_mcp_server,
-    ClaudeAgentOptions,
-    AssistantMessage,
-    ResultMessage,
-    TextBlock,
-    ToolUseBlock,
-)
-
-from db import list_all_materials
-
-
-PROMPT_PATH = Path(__file__).resolve().parent / "prompt.md"
+AGENT_DIR = Path(__file__).resolve().parent
+INTENT_PROMPT = AGENT_DIR / "intent_prompt.md"
+WRITE_PROMPT = AGENT_DIR / "write_prompt.md"
+MAX_SEARCH_ROUNDS = 3   # 最多搜三轮
+RESULTS_PER_QUERY = 6   # 每个搜索词取前几条结果
+# 链接里这些参数只是来源统计，去掉不影响打开
+TRACKING_PARAMS = {"source", "ref", "print", "fbclid", "gclid"}
 
 
 class ExpandError(Exception):
-    """Agent 跑失败或输出格式不对时抛出."""
+    """Agent 跑失败或输出不合格时抛出。"""
 
 
-@tool(
-    "get_theme_materials",
-    "Fetch all materials (title and body) for a given theme by theme id. Returns the list of nodes in that theme.",
-    {"theme_id": int},
-)
-async def get_theme_materials(args: dict[str, Any]) -> dict[str, Any]:
-    theme_id = args["theme_id"]
-    materials = list_all_materials()
-    filtered = [
-        {"title": m.get("title", ""), "body": m.get("body", "")}
-        for m in materials
-        if str(m.get("theme_id", "")) == str(theme_id)
-    ]
-    return {
-        "content": [
-            {
-                "type": "text",
-                "text": json.dumps(
-                    {"theme_id": theme_id, "materials": filtered},
-                    ensure_ascii=False,
-                    indent=2,
-                ),
-            }
-        ]
-    }
-
-
-def load_system_prompt() -> str:
-    return PROMPT_PATH.read_text(encoding="utf-8")
-
-
-def extract_json(text: str) -> dict | None:
-    text = text.strip()
-    if text.startswith("```"):
-        lines = text.split("\n")
-        text = "\n".join(lines[1:-1] if lines[-1].startswith("```") else lines[1:])
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start >= 0 and end > start:
-            try:
-                return json.loads(text[start : end + 1])
-            except json.JSONDecodeError:
-                return None
-    return None
-
-
-async def run_expand(theme_id: int, verbose: bool = False) -> dict[str, Any]:
-    """跑视角拓展 Agent，返回解析后的 {title, body, sources}。
-
-    verbose=True 时打印 Agent 中间消息（CLI 调试用）。
-    Agent 跑失败或输出不合法时抛 ExpandError。
-    """
-    system_prompt = load_system_prompt()
-
-    kando_server = create_sdk_mcp_server(
-        name="kando",
-        version="1.0.0",
-        tools=[get_theme_materials],
+def context_text(profile: dict, theme_name: str, theme_items: list[dict],
+                 past_titles: list[str]) -> str:
+    """把三份输入排成一段文字：用户画像、当前主题的素材、已经带回过的节点。"""
+    threads = "\n".join(f"- {t}" for t in profile.get("threads", []))
+    items = "\n".join(f"- {m['title']}: {m['body']}" for m in theme_items)
+    past = "\n".join(f"- {t}" for t in past_titles) or "（还没有）"
+    return (
+        f"# 用户画像\n{profile.get('summary', '')}\n"
+        f"关键词：{', '.join(profile.get('keywords', []))}\n跨主题兴趣线：\n{threads}\n\n"
+        f"# 当前主题：{theme_name}\n{items}\n\n"
+        f"# 已经带回过的节点\n{past}"
     )
 
-    options = ClaudeAgentOptions(
-        system_prompt=system_prompt,
-        mcp_servers={"kando": kando_server},
-        allowed_tools=[
-            "mcp__kando__get_theme_materials",
-            "WebSearch",
+
+def ask_json(system_prompt: Path, user_text: str) -> dict:
+    """问模型一次，要求它只回 JSON。"""
+    body = {
+        "model": llm.DEEPSEEK_MODEL,
+        "thinking": {"type": "disabled"},
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": system_prompt.read_text(encoding="utf-8")},
+            {"role": "user", "content": user_text},
         ],
-        setting_sources=[],
-    )
-
-    user_prompt = f"Please expand theme id={theme_id} with a new perspective node."
-
-    final_text: str | None = None
-    async for message in query(prompt=user_prompt, options=options):
-        if verbose and isinstance(message, AssistantMessage):
-            for block in message.content:
-                if isinstance(block, TextBlock):
-                    print(f"[Agent]\n{block.text}\n")
-                elif isinstance(block, ToolUseBlock):
-                    print(f"[Tool call] {block.name}")
-                    print(f"  input: {json.dumps(block.input, ensure_ascii=False)}\n")
-        if isinstance(message, ResultMessage):
-            if verbose:
-                print(f"[Done] status={message.subtype}")
-            if message.subtype == "success":
-                final_text = message.result
-
-    if not final_text:
-        raise ExpandError("Agent did not return a final result")
-
-    parsed = extract_json(final_text)
+    }
+    content = llm.chat(body, timeout=90)["choices"][0]["message"]["content"] or ""
+    parsed = llm.parse_json_text(content)
     if parsed is None:
-        raise ExpandError(f"Failed to parse JSON from Agent output: {final_text!r}")
-
-    for field in ("title", "body", "sources"):
-        if field not in parsed:
-            raise ExpandError(f"Missing required field: {field}")
-
+        raise ExpandError(f"输出不是 JSON：{content[:200]}")
     return parsed
 
 
-def _print_cli_summary(result: dict[str, Any]) -> None:
-    sep = "·" * 60
-    print(f"\n{sep}")
-    print("Parsed JSON:")
-    print(sep)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+def add_results(results: list[dict], query: str) -> None:
+    """搜一个词，把新结果追加进列表。同一个链接只留一次。"""
+    seen = {r["url"] for r in results}
+    for r in llm.search(query, count=RESULTS_PER_QUERY):
+        if r["url"] not in seen:
+            seen.add(r["url"])
+            results.append({"url": r["url"], "title": r["title"], "summary": r.get("summary", "")})
 
-    print(f"\n{sep}")
-    print("Schema check:")
-    print(sep)
-    if isinstance(result.get("title"), str):
-        wc = len(result["title"].split())
-        print(f"  title word count: {wc} (limit: 5)")
-    if isinstance(result.get("body"), str):
-        wc = len(result["body"].split())
-        print(f"  body word count: {wc} (target: 150 to 250)")
-    if isinstance(result.get("sources"), list):
-        print(f"  sources count: {len(result['sources'])}")
-    print()
+
+def clean_url(url: str) -> str:
+    """去掉链接末尾的 #1、#comments 这类锚点，以及 utm 之类的跟踪参数。"""
+    parts = urlsplit(url.strip())
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+             if k.lower() not in TRACKING_PARAMS and not k.lower().startswith("utm_")]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+
+
+def pick_sources(answer: dict, results: list[dict]) -> list[str]:
+    """把模型挑的结果编号换成链接，去掉不合法的编号。第一个就是来源链接。"""
+    picked = []
+    indexes = answer.get("sources")
+    if indexes is None and isinstance(answer.get("source"), int):  # 模型偶尔只给一个编号
+        indexes = [answer["source"]]
+    for i in indexes or []:
+        if isinstance(i, int) and 0 <= i < len(results):
+            url = clean_url(results[i]["url"])
+            if url not in picked:
+                picked.append(url)
+    return picked
+
+
+def results_text(results: list[dict]) -> str:
+    """搜索结果编上号给模型看，模型选来源时只填编号，链接就不可能是编的。"""
+    return "\n\n".join(f"[{i}] {r['title']}\n{r['url']}\n{r['summary']}"
+                       for i, r in enumerate(results))
+
+
+def run_expand(theme_id: int, verbose: bool = False) -> dict:
+    """跑一轮拓展，返回 {title, body, source_url, image_file, intent, direction, queries, reason}。"""
+    theme = db.get_theme(theme_id)
+    if theme is None:
+        raise ExpandError(f"没有这个主题：{theme_id}")
+
+    # 第 1 步：用户画像（长期记忆）
+    profile = get_profile()
+
+    materials = db.list_all_materials()
+    theme_items = [m for m in materials if m["theme_id"] == str(theme_id) and m["type"] == "image"]
+    past_titles = [m["title"] for m in materials if m["type"] == "agent_expansion"]
+    context = context_text(profile, theme["name"], theme_items, past_titles)
+
+    # 第 2 步：意图推理
+    plan = ask_json(INTENT_PROMPT, context)
+    queries = list(plan.get("queries") or [])[:2]
+    if not queries:
+        raise ExpandError("意图推理没给出搜索词")
+    if verbose:
+        print(f"[意图] {plan.get('intent')}\n[方向] {plan.get('direction')}")
+
+    # 第 3、4 步：搜索，判断够不够，不够换词再搜
+    results: list[dict] = []
+    for round_no in range(1, MAX_SEARCH_ROUNDS + 1):
+        for q in queries:
+            add_results(results, q)
+        if verbose:
+            print(f"[第 {round_no} 轮搜索] {queries} → 累计 {len(results)} 条结果")
+        if not results:
+            raise ExpandError(f"搜索没有结果：{queries}")
+
+        last_round = round_no == MAX_SEARCH_ROUNDS
+        note = "\n\n这是最后一轮，必须写出节点。" if last_round else ""
+        answer = ask_json(WRITE_PROMPT, (
+            f"{context}\n\n# 意图\n{plan.get('intent')}\n# 拓展方向\n{plan.get('direction')}\n\n"
+            f"# 搜索结果\n{results_text(results)}{note}"
+        ))
+        if answer.get("enough") is False and not last_round and answer.get("query"):
+            queries = [answer["query"]]
+            continue
+        break
+
+    if not (answer.get("title") and answer.get("body")):
+        raise ExpandError(f"没有写出节点：{json.dumps(answer, ensure_ascii=False)[:200]}")
+    sources = pick_sources(answer, results)
+    if not sources:
+        raise ExpandError(f"没有挑出合法的来源：{json.dumps(answer, ensure_ascii=False)[:300]}")
+
+    # 按顺序打开来源网页：第一个能打开的当来源链接，第一张合格的封面图当节点图片
+    source_url, image_file = None, None
+    for url in sources:
+        reachable, found = cover.download_cover(url, answer["title"], answer["body"])
+        if reachable and source_url is None:
+            source_url = url
+        if found:
+            image_file = found
+            if source_url:
+                break
+    if image_file is None:
+        image_file = cover.download_wikipedia_image(answer["title"], answer["body"])
+
+    return {
+        "title": answer["title"].strip(),
+        "body": answer["body"].strip(),
+        "source_url": source_url or sources[0],  # 都打不开时仍给模型选的第一个
+        "image_file": image_file,
+        "intent": plan.get("intent"),
+        "direction": plan.get("direction"),
+        "queries": queries,
+        "reason": answer.get("reason"),
+    }
 
 
 def main() -> None:
     if len(sys.argv) < 2:
-        print("Usage: python -m agent.expand <theme_id>")
+        print("用法：python -m agent.expand <theme_id>")
         sys.exit(1)
     try:
-        theme_id = int(sys.argv[1])
-    except ValueError:
-        print(f"Invalid theme_id: {sys.argv[1]}")
+        result = run_expand(int(sys.argv[1]), verbose=True)
+    except ExpandError as err:
+        print(f"[失败] {err}")
         sys.exit(1)
-
-    banner = "=" * 60
-    print(f"\n{banner}")
-    print(f"  Kando Agent: expanding theme id={theme_id}")
-    print(f"{banner}\n")
-
-    try:
-        result = asyncio.run(run_expand(theme_id, verbose=True))
-    except ExpandError as e:
-        print(f"\n[Error] {e}")
-        sys.exit(1)
-
-    _print_cli_summary(result)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

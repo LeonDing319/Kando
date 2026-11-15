@@ -31,8 +31,10 @@ function formatDate(ts: number): string {
 // 卡片封面排版，按图片数往下取最近的版式：
 // 6 张及以上：一张大图占左上角，另外 5 张小图排在它右边和下面，多出来的在最后一张角上标 +N
 // 4 到 5 张：四宫格；2 到 3 张：并排两张；1 张：只放这一张
+// 封面只放用户自己收藏的图，Agent 带回的节点只在图谱里出现
 function CardImage({ materials }: { materials: Material[] }) {
   const previews = materials
+    .filter((m) => m.type === 'image')
     .map((m) => m.preview_url)
     .filter((u): u is string => !!u)
 

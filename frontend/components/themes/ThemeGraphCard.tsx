@@ -11,6 +11,7 @@ type Material = {
   preview_url: string | null
   title: string
   body: string
+  source: string
 }
 
 type GraphLink = {
@@ -24,11 +25,13 @@ type GraphData = {
   links: GraphLink[]
 }
 
+// 拓展时的进度提示，对应 Agent Loop 的几步，时间按实测一轮 20 到 35 秒估的
 const EXPAND_STAGES: { delay: number; text: string }[] = [
-  { delay: 0, text: 'Reading context…' },
-  { delay: 4000, text: 'Analyzing the gap…' },
-  { delay: 9000, text: 'Searching the web…' },
-  { delay: 28000, text: 'Generating new perspective…' },
+  { delay: 0, text: 'Reading your Mindspace…' },
+  { delay: 3000, text: 'Inferring intent…' },
+  { delay: 7000, text: 'Searching the web…' },
+  { delay: 14000, text: 'Writing the new node…' },
+  { delay: 20000, text: 'Finding an image…' },
 ]
 
 // 右侧信息栏默认占弹窗宽度的三分之一（弹窗宽是屏幕的 80%）
@@ -391,6 +394,16 @@ export default function ThemeGraphCard({
                     flexShrink: 0,
                   }}
                 />
+                {selectedNode.source && (
+                  <a
+                    className="graphcard_detail_source"
+                    href={selectedNode.source}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Source · {new URL(selectedNode.source).hostname.replace(/^www\./, '')}
+                  </a>
+                )}
                 {dirty && (
                   <button
                     type="button"

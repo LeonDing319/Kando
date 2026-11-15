@@ -313,7 +313,8 @@ function Ball({
     onSelect(node.id)
   }
 
-  const isAgent = node.type === 'agent_expansion' || !node.preview_url
+  // Agent 带回的节点有图就和普通照片一样显示，没找到图才用 Agent 光球
+  const isAgent = !node.preview_url
 
   return (
     <group ref={group} position={position}>

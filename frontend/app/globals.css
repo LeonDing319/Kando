@@ -972,6 +972,20 @@ a {
   letter-spacing: 0.16em;
 }
 
+.graphcard_detail_source {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  word-break: break-all;
+}
+
+.graphcard_detail_source:hover {
+  color: rgba(255, 255, 255, 0.95);
+}
+
 .graphcard_detail_body {
   font-size: 17.2px; /* title 27.4px / 1.618 golden ratio, slightly rounded up */
   color: var(--glass-text-bright);

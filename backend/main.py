@@ -16,6 +16,7 @@ from classify import classify, attach, classify_lock
 from graph import compute_links
 from llm import LLMError
 from agent.expand import run_expand, ExpandError
+from agent.profile import ProfileError
 
 
 BACKEND_ORIGIN = "http://127.0.0.1:8000"
@@ -74,10 +75,10 @@ def health():
 def _to_preview(material: dict) -> dict:
     url = material.get("url") or ""
     preview_url = None
-    if material.get("type") == "image":
-        for prefix, route in STATIC_ROUTES.items():
-            if url.startswith(prefix):
-                preview_url = f"{BACKEND_ORIGIN}{route}{quote(url[len(prefix):])}"
+    # 用户的图和 Agent 带回节点的图都按地址前缀换成后端图片路径；没有图的节点地址是空的
+    for prefix, route in STATIC_ROUTES.items():
+        if url.startswith(prefix):
+            preview_url = f"{BACKEND_ORIGIN}{route}{quote(url[len(prefix):])}"
     return {
         "id": material.get("id"),
         "url": url,
@@ -85,6 +86,7 @@ def _to_preview(material: dict) -> dict:
         "preview_url": preview_url,
         "title": material.get("title", ""),
         "body": material.get("body", ""),
+        "source": material.get("source", ""),
     }
 
 
@@ -181,32 +183,28 @@ async def expand_theme(theme_id: int):
         raise HTTPException(status_code=404, detail="theme not found")
 
     try:
-        result = await run_expand(theme_id)
-    except ExpandError as e:
-        raise HTTPException(status_code=500, detail=f"Agent failed: {e}")
+        result = await run_in_threadpool(run_expand, theme_id)
+    except (ExpandError, ProfileError, LLMError) as e:
+        raise HTTPException(status_code=502, detail=f"Agent failed: {e}")
 
-    title = result.get("title", "")
-    body = result.get("body", "")
-    sources = result.get("sources", []) or []
-
-    if sources:
-        sources_block = "\n\nSources:\n" + "\n".join(f"• {url}" for url in sources)
-        body = body + sources_block
-
-    db.insert_material(
-        url="",
+    image_file = result.get("image_file")
+    material_id = db.insert_material(
+        url=f"upload://{image_file}" if image_file else "",
         material_type="agent_expansion",
         theme_id=str(theme_id),
-        title=title,
-        body=body,
+        title=result["title"],
+        body=result["body"],
+        source=result["source_url"],
     )
-
+    print(f"[Agent] 意图：{result.get('intent')}｜理由：{result.get('reason')}")
     return {
         "ok": True,
+        "id": material_id,
         "theme_id": theme_id,
-        "title": title,
-        "body": body,
-        "sources": sources,
+        "title": result["title"],
+        "body": result["body"],
+        "source": result["source_url"],
+        "has_image": bool(image_file),
     }
 
 

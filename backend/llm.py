@@ -13,6 +13,7 @@ from PIL import Image
 load_dotenv()
 
 DEEPSEEK_ENDPOINT = "https://api.deepseek.com/chat/completions"
+DEEPSEEK_SEARCH_ENDPOINT = "https://api.deepseek.com/v1/tools/search"
 DEEPSEEK_MODEL = "deepseek-flash"  # 即 DeepSeek V4.1 Flash，能看图
 TITLES_PER_THEME = 4               # 每个候选主题给模型看几条已有素材的标题
 
@@ -70,15 +71,45 @@ def decide_theme(image_b64: str, title: str, candidates: list[dict]) -> dict:
         "thinking": {"type": "disabled"},  # 简单判断不需要先想，快一倍多
         "response_format": {"type": "json_object"},
     }
+    return json.loads(chat(body)["choices"][0]["message"]["content"])
+
+
+def chat(body: dict, timeout: float = 60) -> dict:
+    """发一次 DeepSeek 对话请求，返回完整响应。分类和 Agent 共用。"""
+    return _post(DEEPSEEK_ENDPOINT, body, timeout)
+
+
+def search(query: str, count: int = 8) -> list[dict]:
+    """DeepSeek 搜索接口：搜一个词，返回结果列表，每条有标题、链接、长摘要。"""
+    return _post(DEEPSEEK_SEARCH_ENDPOINT, {"query": query[:128], "count": count}, 30)["results"]
+
+
+def _post(url: str, body: dict, timeout: float) -> dict:
+    """网络偶尔抖动或临时跳转，最多试三次，每次多等一会儿。"""
     headers = {"Authorization": f"Bearer {os.environ['DEEPSEEK_API_KEY']}"}
     last = None
-    for attempt in range(3):  # 网络偶尔抖动或临时跳转，最多试三次，每次多等一会儿
+    for attempt in range(3):
         try:
-            resp = httpx.post(DEEPSEEK_ENDPOINT, json=body, headers=headers,
-                              timeout=60, follow_redirects=True)
+            resp = httpx.post(url, json=body, headers=headers,
+                              timeout=timeout, follow_redirects=True)
             resp.raise_for_status()
-            return json.loads(resp.json()["choices"][0]["message"]["content"])
+            return resp.json()
         except Exception as err:
             last = err
             time.sleep(2 * (attempt + 1))
     raise LLMError(f"DeepSeek 调用失败：{last}")
+
+
+def parse_json_text(text: str) -> dict | None:
+    """从模型的文字回复里取出 JSON 对象。模型偶尔会包一层代码块或多说一句。"""
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        text = text[text.find("{"):] if "{" in text else text
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        return None
