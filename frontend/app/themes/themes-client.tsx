@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import ThemeGraphCard from '@/components/themes/ThemeGraphCard'
+import ThemesMarquee from '@/components/themes/ThemesMarquee'
 import { preloadThemePhotos } from '@/components/themes/ThemeGraph3D'
 
 export type Material = {
@@ -104,11 +105,10 @@ export default function ThemesClient({
       )}
 
       {initialData !== null && initialData.length > 0 && (
-        <div className="themes_grid">
-          {initialData.map((theme) => {
-            return (
+        <ThemesMarquee
+          themes={initialData}
+          renderCard={(theme) => (
               <article
-                key={theme.id}
                 className="themes_card"
                 onClick={() => setActiveTheme(theme)}
                 style={{
@@ -128,9 +128,8 @@ export default function ThemesClient({
                   })()}
                 </div>
               </article>
-            )
-          })}
-        </div>
+          )}
+        />
       )}
 
       {activeTheme && (

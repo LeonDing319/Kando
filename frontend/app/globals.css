@@ -587,23 +587,29 @@ a {
   text-transform: uppercase;
 }
 
-/* 主题卡片一行最多 6 个，屏幕窄了再减 */
-.themes_grid {
+/* 无限流动卡片墙：6 列，占满标题下方到屏幕底部，超出部分裁掉 */
+.themes_marquee {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 24px;
+  height: calc(100vh - 228px);
+  overflow: hidden;
 }
 
-@media (max-width: 1280px) {
-  .themes_grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
+.themes_marquee_col {
+  position: relative;
+  min-width: 0;
 }
 
-@media (max-width: 960px) {
-  .themes_grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
+.themes_marquee_track {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  will-change: transform;
+}
+
+.themes_marquee_item {
+  will-change: opacity;
 }
 
 .themes_card {
