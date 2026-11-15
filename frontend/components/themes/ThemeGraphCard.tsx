@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import ThemeGraph3D from './ThemeGraph3D'
+import AgentPanel, { TraceView, type AgentNode, type TraceStep } from './AgentPanel'
 
 type Material = {
   id: number | string
@@ -12,6 +13,8 @@ type Material = {
   title: string
   body: string
   source: string
+  created_at: number | null
+  trace: TraceStep[] | null
 }
 
 type GraphLink = {
@@ -24,15 +27,6 @@ type GraphData = {
   nodes: Material[]
   links: GraphLink[]
 }
-
-// 拓展时的进度提示，对应 Agent Loop 的几步，时间按实测一轮 20 到 35 秒估的
-const EXPAND_STAGES: { delay: number; text: string }[] = [
-  { delay: 0, text: 'Reading your Mindspace…' },
-  { delay: 3000, text: 'Inferring intent…' },
-  { delay: 7000, text: 'Searching the web…' },
-  { delay: 14000, text: 'Writing the new node…' },
-  { delay: 20000, text: 'Finding an image…' },
-]
 
 // 右侧信息栏默认占弹窗宽度的三分之一（弹窗宽是屏幕的 80%）
 const PANEL_WIDTH_RATIO = 1 / 3
@@ -71,11 +65,13 @@ export default function ThemeGraphCard({
   const [draftBody, setDraftBody] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [expanding, setExpanding] = useState(false)
-  const [stageText, setStageText] = useState('')
   const [reloadCounter, setReloadCounter] = useState(0)
   const [deleting, setDeleting] = useState(false)
-  const stageTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
+  // Agent 面板：是否打开、是否正在跑、这一轮的推理轨迹、出错信息
+  const [agentOpen, setAgentOpen] = useState(false)
+  const [agentRunning, setAgentRunning] = useState(false)
+  const [agentSteps, setAgentSteps] = useState<TraceStep[]>([])
+  const [agentError, setAgentError] = useState<string | null>(null)
 
 
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -111,6 +107,14 @@ export default function ThemeGraphCard({
     [data],
   )
   const graphEdges = data?.links ?? []
+
+  // 这个主题里 Agent 带回的节点，新的排前面
+  const agentNodes: AgentNode[] = useMemo(
+    () => (data?.nodes ?? [])
+      .filter((n) => n.type === 'agent_expansion')
+      .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)),
+    [data],
+  )
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -225,45 +229,66 @@ export default function ThemeGraphCard({
     }
   }
 
-  const handleExpand = async () => {
-    if (expanding) return
-    setExpanding(true)
-    setStageText('')
-
-    const timers: ReturnType<typeof setTimeout>[] = []
-    for (const stage of EXPAND_STAGES) {
-      timers.push(setTimeout(() => setStageText(stage.text), stage.delay))
-    }
-    stageTimersRef.current = timers
-
+  // 跑一轮 Agent：后端边跑边推，每行一个 JSON。step 按编号更新轨迹，node 是带回的新节点
+  const runAgent = async () => {
+    if (agentRunning) return
+    setAgentRunning(true)
+    setAgentSteps([])
+    setAgentError(null)
     try {
-      const res = await fetch(`${BACKEND_URL}/themes/${themeId}/expand`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      await res.json()
-      setReloadCounter((c) => c + 1)
-      window.dispatchEvent(new CustomEvent('kando:media-changed'))
+      const res = await fetch(`${BACKEND_URL}/themes/${themeId}/agent/run`, { method: 'POST' })
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+        for (const line of lines) {
+          if (!line.trim()) continue
+          const event = JSON.parse(line)
+          if (event.type === 'step') {
+            const step = event as TraceStep
+            setAgentSteps((prev) => {
+              const next = prev.filter((p) => p.id !== step.id)
+              next.push(step)
+              return next.sort((a, b) => a.id - b.id)
+            })
+          } else if (event.type === 'node') {
+            setReloadCounter((c) => c + 1)
+            window.dispatchEvent(new CustomEvent('kando:media-changed'))
+          } else if (event.type === 'error') {
+            setAgentError(event.message)
+          }
+        }
+      }
     } catch (e) {
-      console.error('Expand failed:', e)
+      setAgentError(String(e))
     } finally {
-      timers.forEach((t) => clearTimeout(t))
-      stageTimersRef.current = []
-      setExpanding(false)
-      setStageText('')
+      setAgentRunning(false)
     }
   }
 
-  useEffect(() => {
-    return () => {
-      stageTimersRef.current.forEach((t) => clearTimeout(t))
-    }
-  }, [])
+  // 右边栏一次只显示一个：选中了节点就是详情栏，否则 Agent 面板打开时是 Agent 面板
+  const panelOpen = !!selectedNode || agentOpen
 
-  // 关闭分两步：正在看某颗球的信息时，先收起信息栏回到旋转的水晶球；没选中时再关掉整个弹窗
+  // Agent 按钮：已经在看节点详情时，点它回到 Agent 面板；否则开关面板
+  const handleAgentButton = () => {
+    if (selectedNode) {
+      setSelectedId(null)
+      setAgentOpen(true)
+    } else {
+      setAgentOpen((open) => !open)
+    }
+  }
+
+  // 关闭一层一层退：先收起节点详情，再收起 Agent 面板，最后关掉整个弹窗
   const handleClose = () => {
     if (selectedId) setSelectedId(null)
+    else if (agentOpen) setAgentOpen(false)
     else onClose()
   }
 
@@ -303,7 +328,7 @@ export default function ThemeGraphCard({
               `graphcard_graph${resizing ? ' resizing' : ''}`
             }
             style={{
-              transform: selectedNode
+              transform: panelOpen
                 ? `translateX(-${panelWidth / 2}px)`
                 : 'translateX(0)',
             }}
@@ -325,7 +350,7 @@ export default function ThemeGraphCard({
             )}
           </div>
 
-          {selectedNode && (
+          {panelOpen && (
             <div
               className={
                 resizing ? 'graphcard_divider dragging' : 'graphcard_divider'
@@ -414,6 +439,12 @@ export default function ThemeGraphCard({
                     Source · {new URL(selectedNode.source).hostname.replace(/^www\./, '')}
                   </a>
                 )}
+                {selectedNode.trace && (
+                  <details className="graphcard_detail_trace">
+                    <summary>How the Agent found this</summary>
+                    <TraceView steps={selectedNode.trace} />
+                  </details>
+                )}
                 {dirty && (
                   <button
                     type="button"
@@ -493,31 +524,40 @@ export default function ThemeGraphCard({
               </div>
             )}
           </aside>
+
+          <aside
+            className={`graphcard_detail${resizing ? ' resizing' : ''}`}
+            style={{ width: agentOpen && !selectedNode ? panelWidth : 0 }}
+            aria-hidden={!(agentOpen && !selectedNode)}
+          >
+            {agentOpen && !selectedNode && (
+              <AgentPanel
+                nodes={agentNodes}
+                running={agentRunning}
+                steps={agentSteps}
+                error={agentError}
+                onRun={runAgent}
+                onSelect={(id) => setSelectedId(id)}
+              />
+            )}
+          </aside>
         </div>
         {/* Agent 按钮：放在水晶球区域的右下角，详情栏打开时跟着往左让出栏宽。
             磨砂要写在行内样式里，写在 class 里背景近乎透明时浏览器会省掉不画 */}
         <button
           type="button"
-          className="graphcard_inspire"
-          onClick={handleExpand}
-          disabled={expanding}
+          className={`graphcard_inspire${agentOpen && !selectedNode ? ' active' : ''}`}
+          onClick={handleAgentButton}
           style={{
-            right: selectedNode ? panelWidth + 24 : 24,
+            right: panelOpen ? panelWidth + 24 : 24,
             backdropFilter: 'blur(22px) saturate(100%)',
             WebkitBackdropFilter: 'blur(22px) saturate(100%)',
           }}
         >
-          {expanding ? (
-            <>
-              <span className="graphcard_inspire_spinner" />
-              <span>{stageText || EXPAND_STAGES[0].text}</span>
-            </>
-          ) : (
-            <>
-              <span className="graphcard_inspire_icon">✦</span>
-              <span>Agent</span>
-            </>
+          {agentRunning ? <span className="graphcard_inspire_spinner" /> : (
+            <span className="graphcard_inspire_icon">✦</span>
           )}
+          <span>Agent</span>
         </button>
       </div>
     </div>,

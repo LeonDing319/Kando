@@ -1,4 +1,6 @@
+import json
 import os
+import queue
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -6,6 +8,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -87,6 +90,8 @@ def _to_preview(material: dict) -> dict:
         "title": material.get("title", ""),
         "body": material.get("body", ""),
         "source": material.get("source", ""),
+        "trace": material.get("trace"),
+        "created_at": material.get("created_at"),
     }
 
 
@@ -177,16 +182,8 @@ def theme_graph(theme_id: int):
     return {"nodes": nodes, "links": compute_links(materials)}
 
 
-@app.post("/themes/{theme_id}/expand")
-async def expand_theme(theme_id: int):
-    if db.get_theme(theme_id) is None:
-        raise HTTPException(status_code=404, detail="theme not found")
-
-    try:
-        result = await run_in_threadpool(run_expand, theme_id)
-    except (ExpandError, ProfileError, LLMError) as e:
-        raise HTTPException(status_code=502, detail=f"Agent failed: {e}")
-
+def save_agent_node(theme_id: int, result: dict) -> dict:
+    """把 Agent 带回的节点存进素材表，返回和图谱节点一样格式的数据。"""
     image_file = result.get("image_file")
     material_id = db.insert_material(
         url=f"upload://{image_file}" if image_file else "",
@@ -197,17 +194,38 @@ async def expand_theme(theme_id: int):
         source=result["source_url"],
         image_vector=result["image_vector"],
         title_vector=result["title_vector"],
+        trace=result["trace"],
     )
-    print(f"[Agent] 意图：{result.get('intent')}｜理由：{result.get('reason')}")
-    return {
-        "ok": True,
-        "id": material_id,
-        "theme_id": theme_id,
-        "title": result["title"],
-        "body": result["body"],
-        "source": result["source_url"],
-        "has_image": bool(image_file),
-    }
+    saved = next(m for m in db.list_all_materials() if m["id"] == material_id)
+    return _to_preview(saved)
+
+
+@app.post("/themes/{theme_id}/agent/run")
+def run_agent(theme_id: int):
+    """跑一轮 Agent，边跑边把每一步推给前端：每行一个 JSON。
+    中间是 {"type": "step", ...}，最后是 {"type": "node", "node": ...} 或 {"type": "error", "message": ...}。"""
+    if db.get_theme(theme_id) is None:
+        raise HTTPException(status_code=404, detail="theme not found")
+
+    events: queue.Queue = queue.Queue()
+    finished = object()
+
+    def work() -> None:
+        try:
+            result = run_expand(theme_id, emit=events.put)
+            events.put({"type": "node", "node": save_agent_node(theme_id, result)})
+        except (ExpandError, ProfileError, LLMError) as e:
+            events.put({"type": "error", "message": str(e)})
+        finally:
+            events.put(finished)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def stream():
+        while (event := events.get()) is not finished:
+            yield json.dumps(event, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
 
 
 @app.get("/themes")

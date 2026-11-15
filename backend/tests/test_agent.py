@@ -95,7 +95,7 @@ def test_run_expand_searches_again_when_results_are_not_enough(temp_db, monkeypa
         {"url": f"https://e.com/{q.replace(' ', '_')}", "title": q, "summary": "s"}])
     asked = []
     monkeypatch.setattr(cover, "download_cover",
-                        lambda url, subject, body: asked.append(subject) or (True, "agent_1.jpg"))
+                        lambda url, subject, body, log: asked.append(subject) or (True, "agent_1.jpg"))
     monkeypatch.setattr(embedding, "embed_image", lambda path: [0.0, 1.0])
     monkeypatch.setattr(embedding, "embed_title", lambda text: [1.0, 0.0])
 
@@ -107,6 +107,10 @@ def test_run_expand_searches_again_when_results_are_not_enough(temp_db, monkeypa
     assert result["image_file"] == "agent_1.jpg"
     assert asked == ["Pioneer plaque"]          # 找图用的是标准名，不是标题
     assert result["image_vector"] == [0.0, 1.0]  # 有图就用图片向量，图谱才能连线
+    tools = [step["tool"] for step in result["trace"]]
+    assert tools == ["ReadMindspace", "InferIntent", "WebSearch", "Judge", "WebSearch", "Judge",
+                     "Write", "FindImage", "Embed"]
+    assert all(step["status"] == "done" for step in result["trace"])
 
 
 def test_node_without_image_uses_text_vector(temp_db, monkeypatch):
@@ -117,8 +121,8 @@ def test_node_without_image_uses_text_vector(temp_db, monkeypatch):
     ])
     monkeypatch.setattr(llm, "chat", lambda body, timeout=60: fake_reply(next(replies)))
     monkeypatch.setattr(llm, "search", lambda q, count=8: [{"url": "https://e.com", "title": "t"}])
-    monkeypatch.setattr(cover, "download_cover", lambda url, subject, body: (True, None))
-    monkeypatch.setattr(cover, "download_wikipedia_image", lambda subject, body: None)
+    monkeypatch.setattr(cover, "download_cover", lambda url, subject, body, log: (True, None))
+    monkeypatch.setattr(cover, "download_wikipedia_image", lambda subject, body, log: None)
     monkeypatch.setattr(embedding, "embed_title", lambda text: [len(text), 1.0])
 
     result = expand.run_expand(temp_db)
@@ -149,8 +153,10 @@ def test_run_expand_rejects_made_up_source(temp_db, monkeypatch):
     monkeypatch.setattr(llm, "chat", lambda body, timeout=60: fake_reply(next(replies)))
     monkeypatch.setattr(llm, "search", lambda q, count=8: [{"url": "https://e.com", "title": "t"}])
 
+    events = []
     with pytest.raises(expand.ExpandError):
-        expand.run_expand(temp_db)
+        expand.run_expand(temp_db, emit=events.append)
+    assert events[-1]["status"] == "error"  # 出错时轨迹上最后一步标红
 
 
 def test_source_column_is_saved(temp_db):

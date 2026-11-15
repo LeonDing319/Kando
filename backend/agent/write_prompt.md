@@ -32,4 +32,4 @@
 
 搜索结果不够：{"enough": false, "query": "新的英文搜索词"}
 
-够了：{"enough": true, "subject": "...", "title": "...", "body": "...", "sources": [搜索结果编号], "reason": "中文一句话：为什么这个东西会打动这个用户"}
+够了：{"enough": true, "subject": "...", "title": "...", "body": "...", "sources": [搜索结果编号], "reason": "一句英文：为什么这个东西会打动这个用户"}

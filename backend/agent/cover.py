@@ -12,6 +12,7 @@ import json
 import re
 import time
 from io import BytesIO
+from typing import Callable
 from urllib.parse import quote, urljoin
 
 import httpx
@@ -57,6 +58,9 @@ CHECK_PROMPT = (
     "网站标志、和这个东西无关的通用配图也算不相关。"
     '只输出 JSON：{"match": true} 或 {"match": false}'
 )
+# 每一步发生了什么，写成一行英文交给轨迹显示
+Log = Callable[[str], None]
+
 WIKI_SEARCH = "https://en.wikipedia.org/w/rest.php/v1/search/page"
 WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
 
@@ -112,24 +116,36 @@ def wikipedia_image_url(subject: str) -> str | None:
     return image["source"] if image else None
 
 
-def download_cover(page_url: str, subject: str, body: str) -> tuple[bool, str | None]:
+def site(url: str) -> str:
+    return re.sub(r"^www\.", "", httpx.URL(url).host)
+
+
+def download_cover(page_url: str, subject: str, body: str, log: Log) -> tuple[bool, str | None]:
     """取来源网页的封面图，确认和内容相关后存进 uploads。
     返回（网页能不能打开，图片文件名）。图片没有就是 None，交给下一个来源去试。"""
+    where = site(page_url)
     try:
         cover_url = page_cover_url(page_url)
-    except httpx.HTTPError as err:
-        print(f"[Agent] 网页打不开：{page_url}（{err}）")
+    except httpx.HTTPError:
+        log(f"{where}: page blocked, skipped")
         return False, None
-    return True, save_if_relevant(cover_url, subject, body, page_url)
+    if cover_url is None:
+        log(f"{where}: no cover image")
+        return True, None
+    return True, save_if_relevant(cover_url, subject, body, where, log)
 
 
-def download_wikipedia_image(subject: str, body: str) -> str | None:
+def download_wikipedia_image(subject: str, body: str, log: Log) -> str | None:
     """来源网页都没有合格的图时，再试维基百科同名词条的主图。"""
     try:
-        return save_if_relevant(wikipedia_image_url(subject), subject, body, f"维基百科：{subject}")
-    except (httpx.HTTPError, ValueError) as err:
-        print(f"[Agent] 维基百科没取到图：{subject}（{err}）")
+        image_url = wikipedia_image_url(subject)
+    except (httpx.HTTPError, ValueError):
+        log(f"Wikipedia: lookup failed for {subject}")
         return None
+    if image_url is None:
+        log(f"Wikipedia: no article image for {subject}")
+        return None
+    return save_if_relevant(image_url, subject, body, "Wikipedia", log)
 
 
 def duplicates_collection(vec: list[float]) -> str | None:
@@ -144,27 +160,26 @@ def duplicates_collection(vec: list[float]) -> str | None:
     return items[best]["title"] if sims[best] >= DUPLICATE_SIM else None
 
 
-def save_if_relevant(image_url: str | None, subject: str, body: str, where: str) -> str | None:
+def save_if_relevant(image_url: str, subject: str, body: str, where: str, log: Log) -> str | None:
     """下载图片，太小、和内容无关、和已有收藏重复都不要，合格的存进 uploads。"""
-    if image_url is None:
-        return None
     try:
         resp = httpx.get(image_url, headers=HEADERS, timeout=20, follow_redirects=True)
         resp.raise_for_status()
         img = Image.open(BytesIO(resp.content)).convert("RGB")
-    except (httpx.HTTPError, UnidentifiedImageError, OSError) as err:
-        print(f"[Agent] 图片下载失败：{where}（{err}）")
+    except (httpx.HTTPError, UnidentifiedImageError, OSError):
+        log(f"{where}: image download failed")
         return None
 
     if min(img.size) < MIN_SIDE:
+        log(f"{where}: image too small, skipped")
         return None
     try:
         relevant = shows_subject(img, subject, body)
-    except llm.LLMError as err:
-        print(f"[Agent] 看图核对失败：{where}（{err}）")
+    except llm.LLMError:
+        log(f"{where}: image check failed")
         return None
     if not relevant:
-        print(f"[Agent] 图片和内容对不上，跳过：{where}")
+        log(f"{where}: image unrelated to {subject}, skipped")
         return None
     img.thumbnail((MAX_SIDE, MAX_SIDE))
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
@@ -174,6 +189,7 @@ def save_if_relevant(image_url: str | None, subject: str, body: str, where: str)
     twin = duplicates_collection(embedding.embed_image(str(path)))
     if twin:
         path.unlink()
-        print(f"[Agent] 图片和收藏里的「{twin}」太像，跳过：{where}")
+        log(f"{where}: same image as \"{twin}\" in your collection, skipped")
         return None
+    log(f"{where}: image saved")
     return name

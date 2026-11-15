@@ -50,6 +50,11 @@ def load_memory() -> dict:
     return json.loads(MEMORY_PATH.read_text(encoding="utf-8"))
 
 
+def profile_is_current() -> bool:
+    """记忆里的画像还对得上当前素材吗？对得上，这次就直接复用。"""
+    return load_memory().get("fingerprint") == fingerprint(user_materials())
+
+
 def get_profile() -> dict:
     """返回用户画像 {summary, keywords, threads}。记忆里的画像还对得上当前素材就直接用。"""
     materials = user_materials()

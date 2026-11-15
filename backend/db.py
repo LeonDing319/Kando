@@ -62,14 +62,16 @@ def init_db() -> None:
                 image_vector TEXT NOT NULL DEFAULT '',
                 title_vector TEXT NOT NULL DEFAULT '',
                 source TEXT NOT NULL DEFAULT '',
+                trace TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL
             )
             """
         )
-        # 来源链接是后加的字段，已有的库补上这一列
+        # 来源链接和 Agent 推理轨迹是后加的字段，已有的库补上这两列
         columns = [r[1] for r in conn.execute("PRAGMA table_info(materials)")]
-        if "source" not in columns:
-            conn.execute("ALTER TABLE materials ADD COLUMN source TEXT NOT NULL DEFAULT ''")
+        for column in ("source", "trace"):
+            if column not in columns:
+                conn.execute(f"ALTER TABLE materials ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
 
 
 def seed_materials_from_csv(csv_path: Path = MATERIALS_CSV) -> None:
@@ -142,6 +144,8 @@ def _row_to_material(row) -> dict:
         "title": row["title"],
         "body": row["body"],
         "source": row["source"],
+        "trace": json.loads(row["trace"]) if row["trace"] else None,
+        "created_at": row["created_at"],
         "image_vector": json.loads(row["image_vector"]) if row["image_vector"] else None,
         "title_vector": json.loads(row["title_vector"]) if row["title_vector"] else None,
     }
@@ -164,15 +168,16 @@ def list_unassigned_images() -> list[dict]:
 
 def insert_material(*, url: str, material_type: str, theme_id: str, title: str = "",
                     body: str = "", image_vector: list[float] | None = None,
-                    title_vector: list[float] | None = None, source: str = "") -> int:
+                    title_vector: list[float] | None = None, source: str = "",
+                    trace: list[dict] | None = None) -> int:
     with get_connection() as conn:
         cur = conn.execute(
-            "INSERT INTO materials (url, type, theme_id, title, body, image_vector, title_vector, source, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO materials (url, type, theme_id, title, body, image_vector, title_vector, "
+            "source, trace, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (url, material_type, theme_id, title, body,
              json.dumps(image_vector) if image_vector else "",
              json.dumps(title_vector) if title_vector else "",
-             source, int(time.time())),
+             source, json.dumps(trace, ensure_ascii=False) if trace else "", int(time.time())),
         )
         return cur.lastrowid
 
