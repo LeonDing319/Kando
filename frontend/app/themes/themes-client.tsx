@@ -67,8 +67,6 @@ export default function ThemesClient({
     setTimeout(() => router.push('/'), 100)
   }
 
-  const total = initialData?.length ?? null
-
   // 一进主题页就提前加载所有主题的照片，点开哪个主题都不用等
   useEffect(() => {
     if (!initialData) return
@@ -90,11 +88,6 @@ export default function ThemesClient({
           <line x1="11" y1="3" x2="3" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       </button>
-
-      <header className="themes_header">
-        <div className="themes_title">THEMES</div>
-        {total !== null && <div className="themes_count">{total} themes</div>}
-      </header>
 
       {initialData === null && (
         <div className="themes_status">Failed to load. Make sure backend is running on :8000.</div>

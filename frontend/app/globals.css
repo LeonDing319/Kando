@@ -567,32 +567,15 @@ a {
   transform: scale(1.05);
 }
 
-.themes_header {
-  margin-bottom: 40px;
-}
 
-.themes_title {
-  font-size: 44px;
-  font-weight: 300;
-  letter-spacing: 0.12em;
-  color: #fff;
-  line-height: 1;
-}
 
-.themes_count {
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--glass-text-dim);
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-}
 
-/* 无限流动卡片墙：只占屏幕下半部分的一条（从 58% 高度开始，高 27%），左右和标题对齐，超出部分裁掉 */
+/* 无限流动卡片墙：贴着屏幕最顶上的一条（高 27%），卡片从屏幕顶边流出来，底部渐隐 */
 .themes_marquee {
   position: absolute;
   left: 64px;
   right: 64px;
-  top: 58vh;
+  top: 0;
   height: 27vh;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
