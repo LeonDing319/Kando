@@ -18,7 +18,8 @@ export type GraphNode = {
 export type GraphEdge = { source: string; target: string; similarity: number }
 
 const SPHERE_R = 0.42
-const CLOUD_R = 2.52
+// 整团的半径。2.52 加大约 15% 到 2.9：球之间拉开一点，最外圈转动时会在弹窗边缘被裁掉、转回来再出现
+const CLOUD_R = 2.9
 const CLICK_MOVE_PX = 5
 
 // 第一步：算每个球在空间里的位置。
