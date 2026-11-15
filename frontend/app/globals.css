@@ -716,19 +716,14 @@ a {
   letter-spacing: 0.05em;
 }
 
+/* 卡片底部只留主题名，日期去掉了，图片往下多占一些 */
 .themes_card_meta {
   flex: 0 0 auto;
-  padding: 14px 18px 16px;
+  padding: 11px 18px 13px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 8px;
-}
-
-.themes_card_date {
-  font-size: 12px;
-  color: var(--glass-text-dim);
-  letter-spacing: 0.16em;
 }
 
 .themes_card_title {

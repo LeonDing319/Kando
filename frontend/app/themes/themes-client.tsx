@@ -20,14 +20,6 @@ export type Theme = {
   materials: Material[]
 }
 
-function formatDate(ts: number): string {
-  const d = new Date(ts * 1000)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y} / ${m} / ${day}`
-}
-
 // 卡片封面排版：6 张以内有几张放几张，超过 6 张放 6 张，最后一张角上标 +N
 // 1 张：整张；2 张：并排；3 张：左边一张大的，右边上下两张；4 张：四宫格；
 // 5 张：左边一张大的，右边四宫格；6 张：一张大图占左上角，另外 5 张排在它右边和下面
@@ -122,7 +114,6 @@ export default function ThemesClient({
               >
                 <CardImage materials={theme.materials} />
                 <div className="themes_card_meta">
-                  <div className="themes_card_date">{formatDate(theme.created_at)}</div>
                   <div className="themes_card_title">{theme.name}</div>
                 </div>
               </article>
