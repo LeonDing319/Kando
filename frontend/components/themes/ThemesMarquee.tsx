@@ -8,7 +8,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 
 const COLUMNS = 6
-const GAP = 24
 const FADE_START = 0.42   // 从区域高度的 42% 处开始变淡，到最底下完全消失
 const SPEED_MIN = 14      // 每秒往下流动的像素数，每列在这个范围里取一个
 const SPEED_MAX = 22
@@ -74,10 +73,12 @@ export default function ThemesMarquee<T extends { id: number }>({
 
       columns.forEach((col, c) => {
         const track = trackRefs.current[c]
-        const first = track?.firstElementChild as HTMLElement | null
-        if (!track || !first) return
-        const step = first.offsetHeight + GAP           // 一张卡片加间距的高度
-        const loop = step * col.items.length            // 一整圈的长度
+        if (!track || track.children.length < col.items.length * 2) return
+        const cards = Array.from(track.children) as HTMLElement[]
+        // 一整圈的长度直接量：第二轮第一张卡片的位置。卡片高度不完全一样，不能用「一张的高度 × 张数」去估，
+        // 估错了每次循环接缝都会往回跳一段，看起来像在往上走
+        const loop = cards[col.items.length].offsetTop - cards[0].offsetTop
+        if (loop <= 0) return
 
         const s = state[c]
         if (s.offset < 0) s.offset = col.start * loop
@@ -85,16 +86,15 @@ export default function ThemesMarquee<T extends { id: number }>({
         s.speed += (target - s.speed) * Math.min(1, dt * 4)
         s.offset = (s.offset + s.speed * dt) % loop
 
-        // 轨道里放了两圈卡片，整体往下挪：位置在 -loop 到 0 之间循环，看起来就是无限流动
+        // 轨道里放了两圈卡片，整体往下挪：位置在 -loop 到 0 之间循环，看起来就是无限往下流
         const y = s.offset - loop
         track.style.transform = `translate3d(0, ${y}px, 0)`
 
-        // 每张卡片按它在区域里的位置算透明度：上面完全不透明，过了渐隐起点越往下越淡
-        Array.from(track.children).forEach((el, i) => {
-          const top = y + i * step
-          const mid = top + step / 2
+        // 每张卡片按它在区域里的实际位置算透明度：上面完全不透明，过了渐隐起点越往下越淡
+        cards.forEach((el) => {
+          const mid = y + el.offsetTop + el.offsetHeight / 2
           const fade = mid <= fadeFrom ? 1 : Math.max(0, 1 - (mid - fadeFrom) / (height - fadeFrom))
-          ;(el as HTMLElement).style.opacity = String(fade)
+          el.style.opacity = String(fade)
         })
       })
       frame = requestAnimationFrame(tick)
