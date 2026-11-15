@@ -10,7 +10,7 @@ const MEDIA_CHANGED_EVENT = 'kando:media-changed'
 // 点开一张图看详情时，把卡片整层藏起来，只留这张图和背景；关掉详情再显示
 const TOGGLE_EVENT = 'kando:mindspace-toggle'
 // 从别的页面切回 Mindspace 时，悬浮卡片这一层从透明慢慢浮现的时长
-const RETURN_FADE_MS = 2500
+const RETURN_FADE_MS = 6000
 
 export default function MindspaceLayer() {
   const pathname = usePathname()

@@ -565,6 +565,8 @@ a {
   flex-direction: column;
   gap: 24px;
   will-change: transform;
+  /* 默认完全透明：动画代码接管之前不能先画出卡片，不然一进页面顶上就先露一下 */
+  opacity: 0;
 }
 
 .themes_marquee_item {

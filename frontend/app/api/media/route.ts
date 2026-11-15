@@ -52,7 +52,8 @@ export async function GET() {
 
   const items: MediaOut[] = []
   for (const m of materials) {
-    if (m.type !== 'image' || !m.preview_url) continue
+    // 用户收藏的图和 Agent 带回的节点图都放进 Mindspace
+    if ((m.type !== 'image' && m.type !== 'agent_expansion') || !m.preview_url) continue
     const source = IMAGE_SOURCES.find((s) => m.url.startsWith(s.prefix))
     if (!source) continue
     const filename = m.url.slice(source.prefix.length)

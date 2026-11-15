@@ -16,7 +16,7 @@ const ARC_EDGE = 0.08
 const FADE = 64           // 弧线内侧这么多像素里，卡片从实到完全透明（56 加大 15%）
 const SPEED_MIN = 18.5    // 每秒往下流动的像素数，每列在这个范围里取一个（14 到 22 起，先后两次各加快 15%）
 const SPEED_MAX = 29.1
-const INTRO_MS = 3000     // 刚进页面时，卡片从屏幕顶上落下来到位要多久
+const INTRO_MS = 5000     // 刚进页面时，卡片从屏幕顶上滑下来到位要多久
 const INTRO_STAGGER = 150 // 每列错开开始落的毫秒数
 
 // 固定种子的随机数：服务端和浏览器算出来的打乱顺序一样，页面不会闪
@@ -105,7 +105,9 @@ export default function ThemesMarquee<T extends { id: number }>({
         // 刚进页面：整列从区域上方慢慢落下来，同时从透明慢慢浮现；慢起慢停，3 秒落到位，然后接着正常流
         const p = Math.min(1, Math.max(0, (now - enteredAt - c * INTRO_STAGGER) / INTRO_MS))
         const eased = (1 - Math.cos(Math.PI * p)) / 2
-        const intro = (1 - eased) * (height + 240)
+        // 起点：每张卡片都完全在区域上方。往上挪「区域高度 + 一张半卡片」
+        const step = cards[1].offsetTop - cards[0].offsetTop
+        const intro = (1 - eased) * (height + step * 1.5)
         track.style.opacity = String(eased)
         const y = base - intro
         track.style.transform = `translate3d(0, ${y}px, 0)`
