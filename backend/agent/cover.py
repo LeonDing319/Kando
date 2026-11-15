@@ -32,8 +32,9 @@ HEADERS = {
 COVER_KEYS = ["og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src"]
 MIN_SIDE = 200    # 太小的图多半是网站图标，不要
 MAX_SIDE = 2048   # 和示例素材一样，长边超过 2048 才缩小
-# 和用户已有的图相似度到这个数就算重复。实测：香农的两张不同照片 0.76，收藏里不相干的图 95% 低于 0.39
-DUPLICATE_SIM = 0.7
+# 和用户已有的图相似度到这个数才算重复，只拦几乎同一张图。
+# 同一个人的不同照片允许（实测香农两张不同照片 0.76），因为同一个人可以带回不同事件
+DUPLICATE_SIM = 0.9
 
 
 def find_cover_url(page_html: str, page_url: str) -> str | None:

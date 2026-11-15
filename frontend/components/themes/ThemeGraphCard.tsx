@@ -494,11 +494,18 @@ export default function ThemeGraphCard({
             )}
           </aside>
         </div>
+        {/* Agent 按钮：放在水晶球区域的右下角，详情栏打开时跟着往左让出栏宽。
+            磨砂要写在行内样式里，写在 class 里背景近乎透明时浏览器会省掉不画 */}
         <button
           type="button"
           className="graphcard_inspire"
           onClick={handleExpand}
           disabled={expanding}
+          style={{
+            right: selectedNode ? panelWidth + 24 : 24,
+            backdropFilter: 'blur(22px) saturate(100%)',
+            WebkitBackdropFilter: 'blur(22px) saturate(100%)',
+          }}
         >
           {expanding ? (
             <>
@@ -507,8 +514,8 @@ export default function ThemeGraphCard({
             </>
           ) : (
             <>
-              <span className="graphcard_inspire_icon">✨</span>
-              <span>Inspiration</span>
+              <span className="graphcard_inspire_icon">✦</span>
+              <span>Agent</span>
             </>
           )}
         </button>
