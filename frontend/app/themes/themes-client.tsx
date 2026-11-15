@@ -1,10 +1,13 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import ThemeGraphCard from '@/components/themes/ThemeGraphCard'
 import ThemesMarquee from '@/components/themes/ThemesMarquee'
 import { preloadThemePhotos } from '@/components/themes/ThemeGraph3D'
+
+// 主题页的背景：飞行速度 2，光的起伏 0.0559，地形基础高度 0，地面偏移 2.3
+const THEMES_BG = { speed: 2, fractalAmp: 0.0559, terrainBaseHeight: 0, groundOffset: 2.3 }
+const THEMES_BG_TRANSITION_MS = 2500
 
 export type Material = {
   id: number | string
@@ -58,14 +61,18 @@ export default function ThemesClient({
 }: {
   initialData: Theme[] | null
 }) {
-  const router = useRouter()
-  const [closing, setClosing] = useState(false)
   const [activeTheme, setActiveTheme] = useState<Theme | null>(null)
 
-  const handleClose = () => {
-    setClosing(true)
-    setTimeout(() => router.push('/'), 100)
-  }
+  // 主题页专属的背景参数：进来时从当前状态慢慢过渡过去，离开时再慢慢变回默认
+  useEffect(() => {
+    const send = (target: object | 'reset') => {
+      window.dispatchEvent(new CustomEvent('kando:bg-params', {
+        detail: { target, duration: THEMES_BG_TRANSITION_MS },
+      }))
+    }
+    send(THEMES_BG)
+    return () => send('reset')
+  }, [])
 
   // 一进主题页就提前加载所有主题的照片，点开哪个主题都不用等
   useEffect(() => {
@@ -76,19 +83,7 @@ export default function ThemesClient({
   }, [initialData])
 
   return (
-    <main className={closing ? 'themes_root closing' : 'themes_root'}>
-      <button
-        type="button"
-        className="themes_close"
-        onClick={handleClose}
-        aria-label="Close"
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <line x1="3" y1="3" x2="11" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          <line x1="11" y1="3" x2="3" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      </button>
-
+    <main className="themes_root">
       {initialData === null && (
         <div className="themes_status">Failed to load. Make sure backend is running on :8000.</div>
       )}

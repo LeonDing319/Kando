@@ -45,19 +45,23 @@ export default function BackgroundGui() {
     const flight = gui.addFolder('Flight Settings')
     flight.add(params, 'speed', 0, 10, 0.1)
       .name('Flight Speed')
+      .listen()
       .onChange((v: number) => postToBackground('speed', v))
 
     const fractal = gui.addFolder('Fractal Light')
     fractal.add(params, 'fractalAmp', 0.01, 0.2)
       .name('Step Amplitude')
+      .listen()
       .onChange((v: number) => postToBackground('fractalAmp', v))
 
     const terrain = gui.addFolder('Terrain Settings')
     terrain.add(params, 'terrainBaseHeight', 0, 3, 0.1)
       .name('Base Height')
+      .listen()
       .onChange((v: number) => postToBackground('terrainBaseHeight', v))
     terrain.add(params, 'groundOffset', 0, 5, 0.1)
       .name('Ground Offset')
+      .listen()
       .onChange((v: number) => postToBackground('groundOffset', v))
 
     const root = gui.domElement

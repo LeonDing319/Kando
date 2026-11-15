@@ -2,16 +2,20 @@
 
 // 主题页的无限流动卡片墙：6 列卡片从上往下慢慢流，无限循环。
 // 每列的顺序、起点、速度都不一样，横向不对齐，看起来没有规律。
-// 卡片从顶部完整地出来，滑到条带最底下一小段时自然渐隐消失，不会被底边硬切一刀。
+// 卡片从屏幕顶边出来，流到一条往下兜的弧线时自然渐隐消失：弧线在屏幕中间最低，两边往上翘。
 // 渐隐不能给整块区域套遮罩：遮罩会让卡片的磨砂透不到后面的背景。
-// 所以每张卡片自己带一层渐隐遮罩，按它当前的位置算出渐隐落在卡片的哪一段。
+// 所以每张卡片自己带一层椭圆遮罩，椭圆是整个屏幕共用的同一个，按卡片在屏幕上的位置换算过去，
+// 所有卡片拼起来就是一条连贯的弧线。
 
 import { useEffect, useMemo, useRef } from 'react'
 
 const COLUMNS = 6
-const FADE = 56           // 条带最底下这么多像素里，卡片从实到完全透明
-const SPEED_MIN = 14      // 每秒往下流动的像素数，每列在这个范围里取一个
-const SPEED_MAX = 22
+// 弧线形状：屏幕中间最低处在屏幕高度的 45%，左右两个屏幕边缘翘到 8%
+const ARC_DEPTH = 0.45
+const ARC_EDGE = 0.08
+const FADE = 56           // 弧线内侧这么多像素里，卡片从实到完全透明
+const SPEED_MIN = 18.5    // 每秒往下流动的像素数，每列在这个范围里取一个（14 到 22 起，先后两次各加快 15%）
+const SPEED_MAX = 29.1
 
 // 固定种子的随机数：服务端和浏览器算出来的打乱顺序一样，页面不会闪
 function seeded(seed: number) {
@@ -68,7 +72,13 @@ export default function ThemesMarquee<T extends { id: number }>({
     const tick = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05)
       last = now
-      const height = area.clientHeight
+      // 弧线是一个椭圆的下半边：圆心在屏幕顶边正中，竖半径到中间最低点，横半径让它在屏幕两边正好翘到 ARC_EDGE
+      const box = area.getBoundingClientRect()
+      const W = window.innerWidth
+      const H = window.innerHeight
+      const ry = H * ARC_DEPTH
+      const rx = (W / 2) / Math.sqrt(1 - (ARC_EDGE / ARC_DEPTH) ** 2)
+      const solid = Math.max(0, 100 - (FADE / ry) * 100)   // 渐隐从椭圆半径的这个百分比开始
 
       columns.forEach((col, c) => {
         const track = trackRefs.current[c]
@@ -87,12 +97,13 @@ export default function ThemesMarquee<T extends { id: number }>({
         const y = s.offset - loop
         track.style.transform = `translate3d(0, ${y}px, 0)`
 
-        // 每张卡片的渐隐遮罩：把条带底部那段渐隐换算到卡片自己的坐标里（从卡片顶部量起）
+        // 每张卡片的遮罩：把屏幕上那个椭圆的圆心换算到卡片自己的坐标里
+        const colLeft = box.left + (track.parentElement?.offsetLeft ?? 0)
         cards.forEach((el) => {
-          const top = y + el.offsetTop
-          const solidUntil = height - FADE - top   // 这个位置以上完全不透明
-          const goneAt = height - top              // 到这个位置完全透明，正好是条带底边
-          const mask = `linear-gradient(to bottom, #000 ${solidUntil}px, transparent ${goneAt}px)`
+          const cardTop = box.top + y + el.offsetTop
+          const cx = W / 2 - colLeft
+          const cy = 0 - cardTop
+          const mask = `radial-gradient(ellipse ${rx}px ${ry}px at ${cx}px ${cy}px, #000 ${solid}%, transparent 100%)`
           el.style.maskImage = mask
           el.style.webkitMaskImage = mask
         })

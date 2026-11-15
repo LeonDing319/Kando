@@ -82,7 +82,8 @@ export default function Sidebar() {
     return () => window.removeEventListener('kando:detail-toggle', onDetailToggle)
   }, [])
 
-  const hidden = pathname === '/upload' || pathname === '/themes' || detailOpen
+  // 主题页也一直显示侧边栏，只有上传页和看图详情时藏起来
+  const hidden = pathname === '/upload' || detailOpen
 
   const classes = ['sidebar']
   if (collapsed) classes.push('collapsed')

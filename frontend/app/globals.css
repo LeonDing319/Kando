@@ -543,40 +543,20 @@ a {
   animation: themes_root_collapse 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.themes_close {
-  position: fixed;
-  top: 68px;
-  right: 32px;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--glass-text-dim);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.18s, color 0.18s, transform 0.18s;
-  z-index: 11;
-}
-
-.themes_close:hover {
-  background: rgba(255, 255, 255, 0.10);
-  color: var(--glass-text-bright);
-  transform: scale(1.05);
-}
 
 
 
 
-/* 无限流动卡片墙：贴着屏幕最顶上的一条（高 27%），卡片从屏幕顶边流出来，底部渐隐 */
+
+/* 无限流动卡片墙：从屏幕顶边流下来，到一条往下兜的弧线处渐隐消失（弧线在组件里算）。
+   区域高度要盖住弧线最低点，屏幕高度的 45%。左右各留约 1 厘米（38px）；
+   弧线在两侧翘得高，左边的卡片流到侧边栏的高度之前就已经消失，碰不到侧边栏 */
 .themes_marquee {
   position: absolute;
-  left: 64px;
-  right: 64px;
+  left: 38px;
+  right: 38px;
   top: 0;
-  height: 27vh;
+  height: 45vh;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 24px;
