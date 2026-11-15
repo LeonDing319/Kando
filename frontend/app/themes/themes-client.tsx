@@ -5,8 +5,8 @@ import ThemeGraphCard from '@/components/themes/ThemeGraphCard'
 import ThemesMarquee from '@/components/themes/ThemesMarquee'
 import { preloadThemePhotos } from '@/components/themes/ThemeGraph3D'
 
-// 主题页的背景：飞行速度 1.5，光的起伏 0.044，地形基础高度 0，地面偏移 2.3
-const THEMES_BG = { speed: 1.5, fractalAmp: 0.044, terrainBaseHeight: 0, groundOffset: 2.3 }
+// 主题页的背景：飞行速度 1.7，光的起伏 0.044，地形基础高度 0，地面偏移 2.3
+const THEMES_BG = { speed: 1.7, fractalAmp: 0.044, terrainBaseHeight: 0, groundOffset: 2.3 }
 const THEMES_BG_TRANSITION_MS = 2500
 
 export type Material = {
