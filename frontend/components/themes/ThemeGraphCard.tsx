@@ -544,9 +544,11 @@ export default function ThemeGraphCard({
         </div>
         {/* Agent 按钮：放在水晶球区域的右下角，详情栏打开时跟着往左让出栏宽。
             磨砂要写在行内样式里，写在 class 里背景近乎透明时浏览器会省掉不画 */}
+        {/* Agent 面板打开时这颗按钮藏起来，入口换成面板右下角的 Run Agent */}
+        {!(agentOpen && !selectedNode) && (
         <button
           type="button"
-          className={`graphcard_inspire${agentOpen && !selectedNode ? ' active' : ''}`}
+          className="graphcard_inspire"
           onClick={handleAgentButton}
           style={{
             right: panelOpen ? panelWidth + 24 : 24,
@@ -559,6 +561,7 @@ export default function ThemeGraphCard({
           )}
           <span>Agent</span>
         </button>
+        )}
       </div>
     </div>,
     document.body,

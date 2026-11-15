@@ -1,7 +1,8 @@
 'use client'
 
 // Agent 面板：点水晶球右下角的 Agent 按钮后，从右边滑出的黑底面板。
-// 上面是 Run Agent 按钮和这一轮的推理轨迹，下面是这个主题里 Agent 以前带回的节点，每个一张横向卡片。
+// 上面是这一轮的推理轨迹，下面的 History 是这个主题里 Agent 以前带回的节点，每个一张横向卡片。
+// 水晶球区域的 Agent 按钮这时藏起来，换成面板右下角的金色 Run Agent，两个是同一个入口。
 
 export type TraceStep = {
   id: number
@@ -74,60 +75,54 @@ export default function AgentPanel({
 }) {
   return (
     <div className="agent_panel">
-      <div className="agent_panel_header">
-        <div className="agent_panel_title">Agent</div>
-        <button
-          type="button"
-          className="agent_run"
-          onClick={onRun}
-          disabled={running}
-          style={{
-            backdropFilter: 'blur(22px) saturate(100%)',
-            WebkitBackdropFilter: 'blur(22px) saturate(100%)',
-          }}
-        >
-          {running ? <span className="agent_run_spinner" /> : <span>✦</span>}
+      <div className="agent_panel_scroll">
+        <div className="agent_panel_title">Kando Agent</div>
+
+        {steps.length > 0 && (
+          <section className="agent_section">
+            <div className="agent_section_label">{running ? 'Thinking' : 'Last run'}</div>
+            <TraceView steps={steps} />
+            {error && <div className="agent_error">{error}</div>}
+          </section>
+        )}
+
+        <section className="agent_section">
+          <div className="agent_section_label">History · {nodes.length}</div>
+          {nodes.length === 0 ? (
+            <div className="agent_empty">Nothing yet. Run the Agent to bring back something new for this theme.</div>
+          ) : (
+            <div className="agent_cards">
+              {nodes.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  className="agent_card"
+                  onClick={() => onSelect(String(n.id))}
+                >
+                  {n.preview_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="agent_card_img" src={n.preview_url} alt={n.title} />
+                  ) : (
+                    <div className="agent_card_img agent_card_img_empty">✦</div>
+                  )}
+                  <div className="agent_card_text">
+                    <div className="agent_card_title">{n.title}</div>
+                    <div className="agent_card_summary">{cardSummary(n)}</div>
+                    <div className="agent_card_date">{formatDate(n.created_at)}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="agent_panel_footer">
+        <button type="button" className="agent_run" onClick={onRun} disabled={running}>
+          {running ? <span className="agent_run_spinner" /> : <span className="agent_run_star">✦</span>}
           <span>{running ? 'Running…' : 'Run Agent'}</span>
         </button>
       </div>
-
-      {steps.length > 0 && (
-        <section className="agent_section">
-          <div className="agent_section_label">{running ? 'Thinking' : 'Last run'}</div>
-          <TraceView steps={steps} />
-          {error && <div className="agent_error">{error}</div>}
-        </section>
-      )}
-
-      <section className="agent_section">
-        <div className="agent_section_label">Brought back · {nodes.length}</div>
-        {nodes.length === 0 ? (
-          <div className="agent_empty">Nothing yet. Run the Agent to bring back something new for this theme.</div>
-        ) : (
-          <div className="agent_cards">
-            {nodes.map((n) => (
-              <button
-                key={n.id}
-                type="button"
-                className="agent_card"
-                onClick={() => onSelect(String(n.id))}
-              >
-                {n.preview_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className="agent_card_img" src={n.preview_url} alt={n.title} />
-                ) : (
-                  <div className="agent_card_img agent_card_img_empty">✦</div>
-                )}
-                <div className="agent_card_text">
-                  <div className="agent_card_title">{n.title}</div>
-                  <div className="agent_card_summary">{cardSummary(n)}</div>
-                  <div className="agent_card_date">{formatDate(n.created_at)}</div>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
     </div>
   )
 }

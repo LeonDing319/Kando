@@ -831,29 +831,24 @@ a {
   opacity: 0.92;
 }
 
-.graphcard_inspire.active {
-  background: rgba(255, 255, 255, 0.12);
-}
-
 /* ---------- Agent 面板 ---------- */
 .agent_panel {
   width: 100%;
   height: 100%;
-  box-sizing: border-box;
-  padding: 56px 28px 28px 28px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 28px;
   color: var(--glass-text-bright);
 }
 
-.agent_panel_header {
+.agent_panel_scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 56px 28px 16px 28px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 28px;
 }
 
 .agent_panel_title {
@@ -862,42 +857,58 @@ a {
   letter-spacing: 0.02em;
 }
 
+/* 面板右下角的 Run Agent：和 Upload 页 Add to Space 同一个金色按钮 */
+.agent_panel_footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 28px 22px 28px;
+}
+
 .agent_run {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 18px;
+  background: linear-gradient(135deg, #ffe49a 0%, #f6c453 45%, #c98b22 100%);
+  color: #1a1500;
   border: none;
+  padding: 11px 22px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.01);
-  box-shadow:
-    inset 0 1.2px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -1.5px 0 rgba(255, 255, 255, 0.7),
-    inset 1px 0 0 rgba(255, 255, 255, 0.24),
-    inset -1.3px 0 0 rgba(255, 255, 255, 0.24),
-    inset 0 -12px 28px -10px rgba(255, 255, 255, 0.5);
-  color: rgba(255, 255, 255, 0.92);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
   cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  font-family: inherit;
   white-space: nowrap;
-  transition: background 0.18s;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(120, 70, 0, 0.25),
+    0 6px 18px rgba(246, 196, 83, 0.3);
+  transition: transform 0.18s, box-shadow 0.18s, opacity 0.18s;
 }
 
 .agent_run:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -1px 0 rgba(120, 70, 0, 0.25),
+    0 10px 28px rgba(246, 196, 83, 0.45);
 }
 
 .agent_run:disabled {
   cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.agent_run_star {
+  font-size: 14px;
+  line-height: 1;
 }
 
 .agent_run_spinner {
   width: 12px;
   height: 12px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: #fff;
+  border: 2px solid rgba(26, 21, 0, 0.25);
+  border-top-color: #1a1500;
   border-radius: 50%;
   animation: graphcard_inspire_spin 0.8s linear infinite;
 }
