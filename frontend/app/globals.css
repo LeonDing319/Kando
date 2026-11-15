@@ -587,12 +587,16 @@ a {
   text-transform: uppercase;
 }
 
-/* 无限流动卡片墙：6 列，占满标题下方到屏幕底部，超出部分裁掉 */
+/* 无限流动卡片墙：只占屏幕下半部分的一条（从 58% 高度开始，高 27%），左右和标题对齐，超出部分裁掉 */
 .themes_marquee {
+  position: absolute;
+  left: 64px;
+  right: 64px;
+  top: 58vh;
+  height: 27vh;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 24px;
-  height: calc(100vh - 228px);
   overflow: hidden;
 }
 
