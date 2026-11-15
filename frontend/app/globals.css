@@ -501,30 +501,22 @@ a {
   color: #fff;
 }
 
+/* 进出主题页只做淡入淡出，不再从侧边栏位置放大缩小；卡片本身会从屏幕顶上慢慢落下来 */
 @keyframes themes_root_expand {
   from {
     opacity: 0;
-    transform: translateX(calc(102px - 50vw)) translateY(0) scale(0.04);
-    filter: blur(8px);
   }
-  /* 结束时滤镜写 none 而不是 blur(0)：留着任何滤镜都会让里面卡片的磨砂透不到背景 */
   to {
     opacity: 1;
-    transform: translateX(0) translateY(0) scale(1);
-    filter: none;
   }
 }
 
 @keyframes themes_root_collapse {
   from {
     opacity: 1;
-    transform: translateX(0) translateY(0) scale(1);
-    filter: blur(0);
   }
   to {
     opacity: 0;
-    transform: translateX(calc(102px - 50vw)) translateY(0) scale(0.04);
-    filter: blur(8px);
   }
 }
 
@@ -536,7 +528,7 @@ a {
   overflow-y: auto;
   transform-origin: center;
   opacity: 0;
-  animation: themes_root_expand 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+  animation: themes_root_expand 0.8s ease-out forwards;
 }
 
 .themes_root.closing {

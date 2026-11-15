@@ -44,6 +44,8 @@
     const uniforms = {
         iResolution: { value: new THREE.Vector2() },
         iTime: { value: 0 },
+        // 镜头往前飞过的总路程：每帧按当前速度累加，改速度时只会平滑加减速，不会瞬间跳位置
+        uTravel: { value: 0 },
         uSpeed: { value: 2.0 },
         uFractalStep: { value: 0.020531 },
         uFractalAmp: { value: 0.06688 },
@@ -68,6 +70,7 @@
     const fragmentShader = `
         uniform vec2 iResolution;
         uniform float iTime;
+        uniform float uTravel;
         uniform float uSpeed;
         uniform float uFractalStep;
         uniform float uFractalAmp;
@@ -158,10 +161,9 @@
             vec2 resolution = iResolution.xy;
             vec2 uv = (fragCoord * 2.0 - resolution) / resolution.y;
 
-            float time = iTime * 0.3;
-
             // 2. Camera Setup (Flying over the terrain)
-            vec3 ro = vec3(0.0, 2.7, time * uSpeed);
+            // 原来是 time * uSpeed：一改速度，位置就按总时间整体缩放，会瞬间跳一大截；改成累加的路程
+            vec3 ro = vec3(0.0, 2.7, uTravel);
             vec3 rd = normalize(vec3(uv, 1.0));
 
             // Pitch down slightly to look at the ground
@@ -296,7 +298,11 @@
         requestAnimationFrame(animate);
         const now = clock.getElapsedTime();
         // Pausing freezes simTime (no flight, fully static) without jumping on resume.
-        if (!paused) simTime += now - lastT;
+        const dt = now - lastT;
+        if (!paused) {
+            simTime += dt;
+            uniforms.uTravel.value += dt * 0.3 * uniforms.uSpeed.value;
+        }
         lastT = now;
         uniforms.iTime.value = simTime;
         renderer.render(scene, camera);

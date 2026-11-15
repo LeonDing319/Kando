@@ -13,9 +13,11 @@ const COLUMNS = 6
 // 弧线形状：屏幕中间最低处在屏幕高度的 45%，左右两个屏幕边缘翘到 8%
 const ARC_DEPTH = 0.45
 const ARC_EDGE = 0.08
-const FADE = 56           // 弧线内侧这么多像素里，卡片从实到完全透明
+const FADE = 64           // 弧线内侧这么多像素里，卡片从实到完全透明（56 加大 15%）
 const SPEED_MIN = 18.5    // 每秒往下流动的像素数，每列在这个范围里取一个（14 到 22 起，先后两次各加快 15%）
 const SPEED_MAX = 29.1
+const INTRO_MS = 3000     // 刚进页面时，卡片从屏幕顶上落下来到位要多久
+const INTRO_STAGGER = 150 // 每列错开开始落的毫秒数
 
 // 固定种子的随机数：服务端和浏览器算出来的打乱顺序一样，页面不会闪
 function seeded(seed: number) {
@@ -67,15 +69,19 @@ export default function ThemesMarquee<T extends { id: number }>({
     // 每列当前往下走了多少。所有列一直在流动，鼠标停在上面也不暂停
     const state = columns.map(() => ({ offset: -1 }))
     let last = performance.now()
+    // 落下动画从画面第一次真正刷新的那一帧开始计时：第一次进页面要编译和加载，挂上去时就计时会提前跑完
+    let enteredAt = -1
     let frame = 0
 
     const tick = (now: number) => {
+      if (enteredAt < 0) enteredAt = now
       const dt = Math.min((now - last) / 1000, 0.05)
       last = now
       // 弧线是一个椭圆的下半边：圆心在屏幕顶边正中，竖半径到中间最低点，横半径让它在屏幕两边正好翘到 ARC_EDGE
       const box = area.getBoundingClientRect()
       const W = window.innerWidth
       const H = window.innerHeight
+      const height = area.clientHeight
       const ry = H * ARC_DEPTH
       const rx = (W / 2) / Math.sqrt(1 - (ARC_EDGE / ARC_DEPTH) ** 2)
       const solid = Math.max(0, 100 - (FADE / ry) * 100)   // 渐隐从椭圆半径的这个百分比开始
@@ -94,12 +100,24 @@ export default function ThemesMarquee<T extends { id: number }>({
         s.offset = (s.offset + col.speed * dt) % loop
 
         // 轨道里放了两圈卡片，整体往下挪：位置在 -loop 到 0 之间循环，看起来就是无限往下流
-        const y = s.offset - loop
+        const base = s.offset - loop
+
+        // 刚进页面：整列从区域上方慢慢落下来，同时从透明慢慢浮现；慢起慢停，3 秒落到位，然后接着正常流
+        const p = Math.min(1, Math.max(0, (now - enteredAt - c * INTRO_STAGGER) / INTRO_MS))
+        const eased = (1 - Math.cos(Math.PI * p)) / 2
+        const intro = (1 - eased) * (height + 240)
+        track.style.opacity = String(eased)
+        const y = base - intro
         track.style.transform = `translate3d(0, ${y}px, 0)`
 
         // 每张卡片的遮罩：把屏幕上那个椭圆的圆心换算到卡片自己的坐标里
         const colLeft = box.left + (track.parentElement?.offsetLeft ?? 0)
         cards.forEach((el) => {
+          // 落下的过程中，只显示落到位后会出现在画面里的卡片；其余的先藏着，
+          // 它们这时都在屏幕上方，落完再放出来也看不出变化
+          const settledBottom = base + el.offsetTop + el.offsetHeight
+          el.style.visibility = p < 1 && settledBottom < 0 ? 'hidden' : 'visible'
+
           const cardTop = box.top + y + el.offsetTop
           const cx = W / 2 - colLeft
           const cy = 0 - cardTop

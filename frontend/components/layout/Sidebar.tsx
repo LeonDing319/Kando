@@ -13,7 +13,7 @@ type IconName = 'plus' | 'grid' | 'briefcase' | 'collapse' | 'expand' | 'hand'
 const navItems: { href: string; label: string; icon: IconName }[] = [
   { href: '/upload', label: 'Upload', icon: 'plus' },
   { href: '/', label: 'Mindspace', icon: 'grid' },
-  { href: '/themes', label: 'Themes', icon: 'briefcase' },
+  { href: '/themes', label: 'Agent', icon: 'briefcase' },
 ]
 
 function Icon({ name }: { name: IconName }) {

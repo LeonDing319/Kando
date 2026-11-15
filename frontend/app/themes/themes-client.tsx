@@ -7,7 +7,7 @@ import { preloadThemePhotos } from '@/components/themes/ThemeGraph3D'
 
 // 主题页的背景：飞行速度 1.7，光的起伏 0.044，地形基础高度 0，地面偏移 2.3
 const THEMES_BG = { speed: 1.7, fractalAmp: 0.044, terrainBaseHeight: 0, groundOffset: 2.3 }
-const THEMES_BG_TRANSITION_MS = 2500
+const THEMES_BG_TRANSITION_MS = 3500
 
 export type Material = {
   id: number | string
