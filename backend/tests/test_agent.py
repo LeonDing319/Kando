@@ -5,6 +5,7 @@ import json
 import pytest
 
 import db
+import embedding
 import llm
 from agent import cover, expand, profile
 
@@ -85,14 +86,18 @@ def test_run_expand_searches_again_when_results_are_not_enough(temp_db, monkeypa
         {"summary": "Drawn to space.", "keywords": [], "threads": []},          # 画像
         {"intent": "i", "direction": "d", "queries": ["first query"]},          # 意图推理
         {"enough": False, "query": "second query"},                             # 第 1 轮：不够
-        {"enough": True, "title": "Pioneer Plaque", "body": "A plaque.",       # 第 2 轮：写节点
-         "sources": [1, 0], "reason": "r"},
+        {"enough": True, "subject": "Pioneer plaque", "title": "Pioneer Plaque",  # 第 2 轮：写节点
+         "body": "A plaque.", "sources": [1, 0], "reason": "r"},
     ])
     searched = []
     monkeypatch.setattr(llm, "chat", lambda body, timeout=60: fake_reply(next(replies)))
     monkeypatch.setattr(llm, "search", lambda q, count=8: searched.append(q) or [
         {"url": f"https://e.com/{q.replace(' ', '_')}", "title": q, "summary": "s"}])
-    monkeypatch.setattr(cover, "download_cover", lambda url, title, body: (True, "agent_1.jpg"))
+    asked = []
+    monkeypatch.setattr(cover, "download_cover",
+                        lambda url, subject, body: asked.append(subject) or (True, "agent_1.jpg"))
+    monkeypatch.setattr(embedding, "embed_image", lambda path: [0.0, 1.0])
+    monkeypatch.setattr(embedding, "embed_title", lambda text: [1.0, 0.0])
 
     result = expand.run_expand(temp_db)
 
@@ -100,6 +105,39 @@ def test_run_expand_searches_again_when_results_are_not_enough(temp_db, monkeypa
     assert result["title"] == "Pioneer Plaque"
     assert result["source_url"] == "https://e.com/second_query"
     assert result["image_file"] == "agent_1.jpg"
+    assert asked == ["Pioneer plaque"]          # 找图用的是标准名，不是标题
+    assert result["image_vector"] == [0.0, 1.0]  # 有图就用图片向量，图谱才能连线
+
+
+def test_node_without_image_uses_text_vector(temp_db, monkeypatch):
+    replies = iter([
+        {"summary": "s"},
+        {"intent": "i", "direction": "d", "queries": ["q"]},
+        {"enough": True, "subject": "X", "title": "T", "body": "B", "sources": [0]},
+    ])
+    monkeypatch.setattr(llm, "chat", lambda body, timeout=60: fake_reply(next(replies)))
+    monkeypatch.setattr(llm, "search", lambda q, count=8: [{"url": "https://e.com", "title": "t"}])
+    monkeypatch.setattr(cover, "download_cover", lambda url, subject, body: (True, None))
+    monkeypatch.setattr(cover, "download_wikipedia_image", lambda subject, body: None)
+    monkeypatch.setattr(embedding, "embed_title", lambda text: [len(text), 1.0])
+
+    result = expand.run_expand(temp_db)
+
+    assert result["image_file"] is None
+    assert result["image_vector"] == [len("T. B"), 1.0]
+
+
+def test_same_name_ignores_case_and_punctuation():
+    assert cover.same_name("Pioneer plaque", "pioneer Plaque")
+    assert cover.same_name("Itō Jakuchū", "Itō Jakuchū")
+    assert not cover.same_name("Claude Shannon", "John Tukey")
+
+
+def test_duplicate_image_is_detected(temp_db):
+    db.insert_material(url="local://s.png", material_type="image", theme_id=str(temp_db),
+                       title="Claude Shannon", body="", image_vector=[1.0, 0.0], title_vector=[1.0, 0.0])
+    assert cover.duplicates_collection([0.95, 0.1]) == "Claude Shannon"
+    assert cover.duplicates_collection([0.1, 1.0]) is None
 
 
 def test_run_expand_rejects_made_up_source(temp_db, monkeypatch):

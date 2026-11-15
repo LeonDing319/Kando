@@ -157,11 +157,21 @@ export default function ThemeGraphCard({
     }
   }, [selectedNode])
 
+  // 正文框高度跟着文字走。详情栏是从 0 宽慢慢展开的，宽度一变就重新量一次，
+  // 不然在窄的时候量出的高度偏高，正文和下面的来源链接之间会空出一大段
   useEffect(() => {
     const ta = bodyTextareaRef.current
     if (!ta) return
-    ta.style.height = 'auto'
-    ta.style.height = `${ta.scrollHeight}px`
+    const fit = () => {
+      ta.style.height = 'auto'
+      ta.style.height = `${ta.scrollHeight}px`
+    }
+    fit()
+    const panel = ta.parentElement
+    if (!panel) return
+    const observer = new ResizeObserver(fit)
+    observer.observe(panel)
+    return () => observer.disconnect()
   }, [draftBody, selectedNode])
 
   const originalTitle = selectedNode?.title || ''

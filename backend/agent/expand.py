@@ -21,6 +21,7 @@ load_dotenv(BACKEND_DIR / ".env")
 sys.path.insert(0, str(BACKEND_DIR))
 
 import db  # noqa: E402
+import embedding  # noqa: E402
 import llm  # noqa: E402
 from agent import cover  # noqa: E402
 from agent.profile import get_profile  # noqa: E402
@@ -108,7 +109,8 @@ def results_text(results: list[dict]) -> str:
 
 
 def run_expand(theme_id: int, verbose: bool = False) -> dict:
-    """跑一轮拓展，返回 {title, body, source_url, image_file, intent, direction, queries, reason}。"""
+    """跑一轮拓展，返回 {title, body, source_url, image_file, image_vector, title_vector,
+    intent, direction, queries, reason}。"""
     theme = db.get_theme(theme_id)
     if theme is None:
         raise ExpandError(f"没有这个主题：{theme_id}")
@@ -156,10 +158,12 @@ def run_expand(theme_id: int, verbose: bool = False) -> dict:
     if not sources:
         raise ExpandError(f"没有挑出合法的来源：{json.dumps(answer, ensure_ascii=False)[:300]}")
 
+    subject = (answer.get("subject") or answer["title"]).strip()
+
     # 按顺序打开来源网页：第一个能打开的当来源链接，第一张合格的封面图当节点图片
     source_url, image_file = None, None
     for url in sources:
-        reachable, found = cover.download_cover(url, answer["title"], answer["body"])
+        reachable, found = cover.download_cover(url, subject, answer["body"])
         if reachable and source_url is None:
             source_url = url
         if found:
@@ -167,13 +171,22 @@ def run_expand(theme_id: int, verbose: bool = False) -> dict:
             if source_url:
                 break
     if image_file is None:
-        image_file = cover.download_wikipedia_image(answer["title"], answer["body"])
+        image_file = cover.download_wikipedia_image(subject, answer["body"])
+
+    # 算向量，让新节点在空间里有位置，图谱才能按距离给它连线。
+    # 没图时用文字向量代替：Qwen 的向量模型里图片和文字在同一个空间，可以直接比
+    text = f"{answer['title']}. {answer['body']}"
+    image_vector = (embedding.embed_image(str(db.UPLOADS_DIR / image_file)) if image_file
+                    else embedding.embed_title(text))
+    title_vector = embedding.embed_title(answer["title"])
 
     return {
         "title": answer["title"].strip(),
         "body": answer["body"].strip(),
         "source_url": source_url or sources[0],  # 都打不开时仍给模型选的第一个
         "image_file": image_file,
+        "image_vector": image_vector,
+        "title_vector": title_vector,
         "intent": plan.get("intent"),
         "direction": plan.get("direction"),
         "queries": queries,
@@ -190,7 +203,8 @@ def main() -> None:
     except ExpandError as err:
         print(f"[失败] {err}")
         sys.exit(1)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    shown = {k: v for k, v in result.items() if not k.endswith("_vector")}
+    print(json.dumps(shown, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

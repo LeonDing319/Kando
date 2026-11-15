@@ -2,7 +2,8 @@
 
 DeepSeek 自带的图片搜索只能以图搜图，不能用文字搜图片，所以换个办法：
 打开 Agent 选中的来源网页，取它的封面图（网页里 og:image 这类标记指向的那张预览图）。
-很多网站的封面图是和正文无关的通用配图，所以下载后再让 DeepSeek 看一眼，确认画的就是这个东西，才存进 uploads。
+很多网站的封面图是和正文无关的通用配图，所以下载后再让 DeepSeek 看一眼，确认画的就是这个东西；
+再用向量和用户已有的图比一比，太像说明是重复的，也不要。都通过了才存进 uploads。
 """
 
 import base64
@@ -16,6 +17,10 @@ from urllib.parse import quote, urljoin
 import httpx
 from PIL import Image, UnidentifiedImageError
 
+import numpy as np
+
+import db
+import embedding
 import llm
 from db import UPLOADS_DIR
 
@@ -27,6 +32,8 @@ HEADERS = {
 COVER_KEYS = ["og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src"]
 MIN_SIDE = 200    # 太小的图多半是网站图标，不要
 MAX_SIDE = 2048   # 和示例素材一样，长边超过 2048 才缩小
+# 和用户已有的图相似度到这个数就算重复。实测：香农的两张不同照片 0.76，收藏里不相干的图 95% 低于 0.39
+DUPLICATE_SIM = 0.7
 
 
 def find_cover_url(page_html: str, page_url: str) -> str | None:
@@ -44,15 +51,16 @@ def find_cover_url(page_html: str, page_url: str) -> str | None:
 
 
 CHECK_PROMPT = (
-    "判断这张图和下面这个东西是否直接相关。它本身、它的某个版本或型号、作品图、人物肖像、"
-    "书封或海报、相关实物和现场都算相关；只有网站标志、和这个东西无关的通用配图才算不相关。"
+    "判断这张图和下面这个东西是否直接相关。它本身、它的某个版本或型号、作品图、书封或海报、"
+    "相关实物和现场都算相关。如果它是一个人，图里必须是这个人本人；认出是另一个人，或者无法确定是本人，都算不相关。"
+    "网站标志、和这个东西无关的通用配图也算不相关。"
     '只输出 JSON：{"match": true} 或 {"match": false}'
 )
 WIKI_SEARCH = "https://en.wikipedia.org/w/rest.php/v1/search/page"
 WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
 
 
-def shows_subject(img: Image.Image, title: str, body: str) -> bool:
+def shows_subject(img: Image.Image, subject: str, body: str) -> bool:
     """让 DeepSeek 看图，判断这张封面图画的是不是节点讲的那个东西。"""
     small = img.copy()
     small.thumbnail((768, 768))
@@ -66,7 +74,7 @@ def shows_subject(img: Image.Image, title: str, body: str) -> bool:
         "messages": [
             {"role": "system", "content": CHECK_PROMPT},
             {"role": "user", "content": [
-                {"type": "text", "text": f"标题：{title}\n介绍：{body[:400]}"},
+                {"type": "text", "text": f"这个东西：{subject}\n介绍：{body[:400]}"},
                 {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}},
             ]},
         ],
@@ -82,13 +90,19 @@ def page_cover_url(page_url: str) -> str | None:
     return find_cover_url(page.text, str(page.url))
 
 
-def wikipedia_image_url(title: str) -> str | None:
-    """用维基百科站内搜索找到最贴近标题的词条，再取词条主图。"""
-    found = httpx.get(WIKI_SEARCH, params={"q": title, "limit": 1}, headers=HEADERS,
+def same_name(a: str, b: str) -> bool:
+    """词条名和标准名是不是同一个，忽略大小写和标点。"""
+    norm = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())  # noqa: E731
+    return norm(a) == norm(b)
+
+
+def wikipedia_image_url(subject: str) -> str | None:
+    """用维基百科站内搜索找词条，词条名必须就是这个东西的标准名，再取词条主图。"""
+    found = httpx.get(WIKI_SEARCH, params={"q": subject, "limit": 1}, headers=HEADERS,
                       timeout=15, follow_redirects=True)
     found.raise_for_status()
     pages = found.json().get("pages") or []
-    if not pages:
+    if not pages or not same_name(pages[0]["title"], subject):
         return None
     resp = httpx.get(WIKI_SUMMARY + quote(pages[0]["key"]), headers=HEADERS,
                      timeout=15, follow_redirects=True)
@@ -97,7 +111,7 @@ def wikipedia_image_url(title: str) -> str | None:
     return image["source"] if image else None
 
 
-def download_cover(page_url: str, title: str, body: str) -> tuple[bool, str | None]:
+def download_cover(page_url: str, subject: str, body: str) -> tuple[bool, str | None]:
     """取来源网页的封面图，确认和内容相关后存进 uploads。
     返回（网页能不能打开，图片文件名）。图片没有就是 None，交给下一个来源去试。"""
     try:
@@ -105,20 +119,32 @@ def download_cover(page_url: str, title: str, body: str) -> tuple[bool, str | No
     except httpx.HTTPError as err:
         print(f"[Agent] 网页打不开：{page_url}（{err}）")
         return False, None
-    return True, save_if_relevant(cover_url, title, body, page_url)
+    return True, save_if_relevant(cover_url, subject, body, page_url)
 
 
-def download_wikipedia_image(title: str, body: str) -> str | None:
+def download_wikipedia_image(subject: str, body: str) -> str | None:
     """来源网页都没有合格的图时，再试维基百科同名词条的主图。"""
     try:
-        return save_if_relevant(wikipedia_image_url(title), title, body, f"维基百科：{title}")
+        return save_if_relevant(wikipedia_image_url(subject), subject, body, f"维基百科：{subject}")
     except (httpx.HTTPError, ValueError) as err:
-        print(f"[Agent] 维基百科没取到图：{title}（{err}）")
+        print(f"[Agent] 维基百科没取到图：{subject}（{err}）")
         return None
 
 
-def save_if_relevant(image_url: str | None, title: str, body: str, where: str) -> str | None:
-    """下载图片，太小或和内容无关就不要，合格的存进 uploads。"""
+def duplicates_collection(vec: list[float]) -> str | None:
+    """和用户收藏里的图比相似度，太像就返回那张图的标题，否则返回 None。"""
+    items = [m for m in db.list_all_materials() if m["type"] == "image" and m["image_vector"]]
+    if not items:
+        return None
+    existing = np.asarray([m["image_vector"] for m in items], dtype=np.float32)
+    existing /= np.linalg.norm(existing, axis=1, keepdims=True)
+    sims = existing @ (np.asarray(vec, dtype=np.float32) / np.linalg.norm(vec))
+    best = int(sims.argmax())
+    return items[best]["title"] if sims[best] >= DUPLICATE_SIM else None
+
+
+def save_if_relevant(image_url: str | None, subject: str, body: str, where: str) -> str | None:
+    """下载图片，太小、和内容无关、和已有收藏重复都不要，合格的存进 uploads。"""
     if image_url is None:
         return None
     try:
@@ -132,7 +158,7 @@ def save_if_relevant(image_url: str | None, title: str, body: str, where: str) -
     if min(img.size) < MIN_SIDE:
         return None
     try:
-        relevant = shows_subject(img, title, body)
+        relevant = shows_subject(img, subject, body)
     except llm.LLMError as err:
         print(f"[Agent] 看图核对失败：{where}（{err}）")
         return None
@@ -142,5 +168,11 @@ def save_if_relevant(image_url: str | None, title: str, body: str, where: str) -
     img.thumbnail((MAX_SIDE, MAX_SIDE))
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     name = f"agent_{int(time.time() * 1000)}.jpg"
-    img.save(UPLOADS_DIR / name, format="JPEG", quality=90)
+    path = UPLOADS_DIR / name
+    img.save(path, format="JPEG", quality=90)
+    twin = duplicates_collection(embedding.embed_image(str(path)))
+    if twin:
+        path.unlink()
+        print(f"[Agent] 图片和收藏里的「{twin}」太像，跳过：{where}")
+        return None
     return name

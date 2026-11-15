@@ -195,6 +195,8 @@ async def expand_theme(theme_id: int):
         title=result["title"],
         body=result["body"],
         source=result["source_url"],
+        image_vector=result["image_vector"],
+        title_vector=result["title_vector"],
     )
     print(f"[Agent] 意图：{result.get('intent')}｜理由：{result.get('reason')}")
     return {
