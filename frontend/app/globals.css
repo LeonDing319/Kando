@@ -613,7 +613,7 @@ a {
 }
 
 .themes_marquee_item {
-  will-change: opacity;
+  border-radius: 20px;
 }
 
 .themes_card {

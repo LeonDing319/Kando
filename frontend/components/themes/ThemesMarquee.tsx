@@ -2,13 +2,14 @@
 
 // 主题页的无限流动卡片墙：6 列卡片从上往下慢慢流，无限循环。
 // 每列的顺序、起点、速度都不一样，横向不对齐，看起来没有规律。
-// 卡片从顶部完整地出来，越往下越淡，到底部消失。
-// 渐隐不能给整块区域套遮罩：遮罩会让卡片的磨砂透不到后面的背景，所以按每张卡片的位置单独算透明度。
+// 卡片从顶部完整地出来，滑到条带最底下一小段时自然渐隐消失，不会被底边硬切一刀。
+// 渐隐不能给整块区域套遮罩：遮罩会让卡片的磨砂透不到后面的背景。
+// 所以每张卡片自己带一层渐隐遮罩，按它当前的位置算出渐隐落在卡片的哪一段。
 
 import { useEffect, useMemo, useRef } from 'react'
 
 const COLUMNS = 6
-const FADE_START = 0.42   // 从区域高度的 42% 处开始变淡，到最底下完全消失
+const FADE = 56           // 条带最底下这么多像素里，卡片从实到完全透明
 const SPEED_MIN = 14      // 每秒往下流动的像素数，每列在这个范围里取一个
 const SPEED_MAX = 22
 
@@ -55,13 +56,12 @@ export default function ThemesMarquee<T extends { id: number }>({
 
   const areaRef = useRef<HTMLDivElement>(null)
   const trackRefs = useRef<(HTMLDivElement | null)[]>([])
-  const hovered = useRef<boolean[]>(Array(COLUMNS).fill(false))
 
   useEffect(() => {
     const area = areaRef.current
     if (!area) return
-    // 每列：当前往下走了多少，当前速度（鼠标悬停时慢慢停下，离开再慢慢恢复）
-    const state = columns.map((col) => ({ offset: -1, speed: col.speed }))
+    // 每列当前往下走了多少。所有列一直在流动，鼠标停在上面也不暂停
+    const state = columns.map(() => ({ offset: -1 }))
     let last = performance.now()
     let frame = 0
 
@@ -69,7 +69,6 @@ export default function ThemesMarquee<T extends { id: number }>({
       const dt = Math.min((now - last) / 1000, 0.05)
       last = now
       const height = area.clientHeight
-      const fadeFrom = height * FADE_START
 
       columns.forEach((col, c) => {
         const track = trackRefs.current[c]
@@ -82,19 +81,20 @@ export default function ThemesMarquee<T extends { id: number }>({
 
         const s = state[c]
         if (s.offset < 0) s.offset = col.start * loop
-        const target = hovered.current[c] ? 0 : col.speed
-        s.speed += (target - s.speed) * Math.min(1, dt * 4)
-        s.offset = (s.offset + s.speed * dt) % loop
+        s.offset = (s.offset + col.speed * dt) % loop
 
         // 轨道里放了两圈卡片，整体往下挪：位置在 -loop 到 0 之间循环，看起来就是无限往下流
         const y = s.offset - loop
         track.style.transform = `translate3d(0, ${y}px, 0)`
 
-        // 每张卡片按它在区域里的实际位置算透明度：上面完全不透明，过了渐隐起点越往下越淡
+        // 每张卡片的渐隐遮罩：把条带底部那段渐隐换算到卡片自己的坐标里（从卡片顶部量起）
         cards.forEach((el) => {
-          const mid = y + el.offsetTop + el.offsetHeight / 2
-          const fade = mid <= fadeFrom ? 1 : Math.max(0, 1 - (mid - fadeFrom) / (height - fadeFrom))
-          el.style.opacity = String(fade)
+          const top = y + el.offsetTop
+          const solidUntil = height - FADE - top   // 这个位置以上完全不透明
+          const goneAt = height - top              // 到这个位置完全透明，正好是条带底边
+          const mask = `linear-gradient(to bottom, #000 ${solidUntil}px, transparent ${goneAt}px)`
+          el.style.maskImage = mask
+          el.style.webkitMaskImage = mask
         })
       })
       frame = requestAnimationFrame(tick)
@@ -106,12 +106,7 @@ export default function ThemesMarquee<T extends { id: number }>({
   return (
     <div className="themes_marquee" ref={areaRef}>
       {columns.map((col, c) => (
-        <div
-          key={c}
-          className="themes_marquee_col"
-          onMouseEnter={() => { hovered.current[c] = true }}
-          onMouseLeave={() => { hovered.current[c] = false }}
-        >
+        <div key={c} className="themes_marquee_col">
           <div className="themes_marquee_track" ref={(el) => { trackRefs.current[c] = el }}>
             {[...col.items, ...col.items].map((theme, i) => (
               <div key={`${theme.id}-${i}`} className="themes_marquee_item">
