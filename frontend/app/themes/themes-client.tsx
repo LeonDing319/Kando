@@ -20,7 +20,7 @@ export type Theme = {
   materials: Material[]
 }
 
-// 卡片封面排版：6 张以内有几张放几张，超过 6 张放 6 张，最后一张角上标 +N
+// 卡片封面排版：6 张以内有几张放几张，超过 6 张放 6 张。没露出来的张数写在卡片右下角（+N），不在图上标
 // 1 张：整张；2 张：并排；3 张：左边一张大的，右边上下两张；4 张：四宫格；
 // 5 张：左边一张大的，右边四宫格；6 张：一张大图占左上角，另外 5 张排在它右边和下面
 // 用户收藏的图和 Agent 带回的图都算
@@ -35,16 +35,12 @@ function CardImage({ materials }: { materials: Material[] }) {
 
   const count = Math.min(previews.length, 6)
   const show = previews.slice(0, count)
-  const overflow = previews.length - count
 
   return (
     <div className={`themes_card_image themes_card_image_${count}`}>
       {show.map((url, i) => (
         <div key={i} className="themes_card_image_tile">
           <img src={url} alt="" />
-          {count === 6 && i === 5 && overflow > 0 && (
-            <span className="themes_card_image_more">+{overflow}</span>
-          )}
         </div>
       ))}
     </div>
@@ -115,6 +111,11 @@ export default function ThemesClient({
                 <CardImage materials={theme.materials} />
                 <div className="themes_card_meta">
                   <div className="themes_card_title">{theme.name}</div>
+                  {(() => {
+                    // 封面最多放 6 张，没露出来的还有几张就写 +N；6 张以内全放得下，不写
+                    const hidden = theme.materials.filter((m) => m.preview_url).length - 6
+                    return hidden > 0 && <div className="themes_card_count">+{hidden}</div>
+                  })()}
                 </div>
               </article>
             )

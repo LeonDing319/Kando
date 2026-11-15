@@ -704,26 +704,21 @@ a {
   overflow: hidden;
 }
 
-.themes_card_image_more {
-  position: absolute;
-  bottom: 4px;
-  right: 4px;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: 8px;
-  letter-spacing: 0.05em;
-}
-
 /* 卡片底部只留主题名，日期去掉了，图片往下多占一些 */
 .themes_card_meta {
   flex: 0 0 auto;
   padding: 11px 18px 13px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
+}
+
+/* 右下角：封面没露出来的还有几张，写成 +N，纯文字不加底色 */
+.themes_card_count {
+  font-size: 13px;
+  color: var(--glass-text-dim);
+  letter-spacing: 0.06em;
 }
 
 .themes_card_title {
