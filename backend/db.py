@@ -67,6 +67,10 @@ def init_db() -> None:
             )
             """
         )
+        # 主题封面大图是后加的字段，记的是素材编号，已有的库补上这一列
+        theme_columns = [r[1] for r in conn.execute("PRAGMA table_info(themes)")]
+        if "cover_id" not in theme_columns:
+            conn.execute("ALTER TABLE themes ADD COLUMN cover_id INTEGER")
         # 来源链接和 Agent 推理轨迹是后加的字段，已有的库补上这两列
         columns = [r[1] for r in conn.execute("PRAGMA table_info(materials)")]
         for column in ("source", "trace"):
@@ -99,6 +103,7 @@ def _row_to_theme(row) -> dict:
         "title_center": json.loads(row["title_center"]),
         "member_count": row["member_count"],
         "created_at": row["created_at"],
+        "cover_id": row["cover_id"],
     }
 
 

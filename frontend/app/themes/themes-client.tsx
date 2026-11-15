@@ -17,6 +17,7 @@ export type Theme = {
   name: string
   member_count: number
   created_at: number
+  cover_id: number | null
   materials: Material[]
 }
 
@@ -24,8 +25,12 @@ export type Theme = {
 // 1 张：整张；2 张：并排；3 张：左边一张大的，右边上下两张；4 张：四宫格；
 // 5 张：左边一张大的，右边四宫格；6 张：一张大图占左上角，另外 5 张排在它右边和下面
 // 用户收藏的图和 Agent 带回的图都算
-function CardImage({ materials }: { materials: Material[] }) {
-  const previews = materials
+// 主题设了封面图（cover_id）就把那张排第一，放在左上角大图的位置
+function CardImage({ materials, coverId }: { materials: Material[]; coverId: number | null }) {
+  const ordered = coverId == null
+    ? materials
+    : [...materials.filter((m) => m.id === coverId), ...materials.filter((m) => m.id !== coverId)]
+  const previews = ordered
     .map((m) => m.preview_url)
     .filter((u): u is string => !!u)
 
@@ -108,7 +113,7 @@ export default function ThemesClient({
                 onClick={() => setActiveTheme(theme)}
                 style={{ cursor: 'pointer' }}
               >
-                <CardImage materials={theme.materials} />
+                <CardImage materials={theme.materials} coverId={theme.cover_id} />
                 <div className="themes_card_meta">
                   <div className="themes_card_title">{theme.name}</div>
                   {(() => {

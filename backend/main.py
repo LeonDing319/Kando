@@ -241,6 +241,7 @@ def themes():
             "name": r["name"],
             "member_count": r["member_count"],
             "created_at": r["created_at"],
+            "cover_id": r["cover_id"],
             "materials": grouped.get(str(r["id"]), []),
         }
         for r in rows
