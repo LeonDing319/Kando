@@ -586,9 +586,10 @@ a {
   text-transform: uppercase;
 }
 
+/* 主题卡片一行最多 6 个，屏幕窄了再减 */
 .themes_grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 24px;
 }
 
