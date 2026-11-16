@@ -222,3 +222,29 @@ def test_unused_images_are_deleted(temp_db, monkeypatch, tmp_path):
 
     assert not (tmp_path / "agent_1.jpg").exists()
     assert (tmp_path / "agent_2.jpg").exists()
+
+
+def test_bad_json_and_failing_tools_go_back_to_the_model(temp_db, monkeypatch):
+    broken = tool_reply("web_search", {"query": "x"})
+    broken["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = '{"query": '
+    fake_llm(monkeypatch, PLAN + [
+        broken,                                                   # 参数不是合法 JSON
+        tool_reply("web_search", {"query": "pioneer plaque"}),    # 搜索接口报错
+        tool_reply("web_search", {"query": "pioneer plaque"}),
+        tool_reply("find_image", {"where": "wikipedia", "subject": "Pioneer plaque", "description": "d"}),
+        tool_reply("submit_node", SUBMIT),
+    ])
+    fake_tools(monkeypatch)
+    good_search = llm.search
+    failures = iter([True])
+
+    def flaky_search(q, count=6):
+        if next(failures, False):
+            raise llm.LLMError("timeout")
+        return good_search(q, count)
+    monkeypatch.setattr(llm, "search", flaky_search)
+
+    result = expand.run_expand(temp_db)
+
+    assert result["title"] == "Pioneer Plaque"  # 两次出错都没让整轮崩掉
+    assert any("Tool failed" in step["result"] for step in result["trace"])

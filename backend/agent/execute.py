@@ -239,6 +239,11 @@ class Executor:
             return handlers[name](**args)
         except TypeError as err:  # 模型参数填错
             return f"Bad arguments: {err}"
+        except (llm.LLMError, httpx.HTTPError) as err:  # 工具自己出错，告诉模型换条路，不让整轮崩掉
+            step = self.trace.current
+            if step and step["status"] == "running":
+                self.trace.done(step, "Tool failed")
+            return f"The tool failed ({err}). Try again or take another route."
 
     def run(self, system_prompt: str, task: str) -> dict:
         messages = [{"role": "system", "content": system_prompt},
