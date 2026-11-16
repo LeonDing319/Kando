@@ -531,7 +531,8 @@ function SceneController({ media, onTextureProgress }: { media: MediaItem[]; onT
     const handler = (e: Event) => {
       const result = (e as CustomEvent<{ landmarks?: { x: number; y: number }[][] }>).detail;
       const palm = result?.landmarks?.[0]?.[9];
-      if (!palm) {
+      // 不在 Mindspace 页时（比如在 Agent 页用手势），后台的图片不跟着手亮、也不拨竖琴
+      if (!palm || window.location.pathname !== "/") {
         setTouched(null);
         return;
       }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { HandLandmarker, FilesetResolver, type HandLandmarkerResult, type NormalizedLandmark } from '@mediapipe/tasks-vision'
 import type { CSSProperties } from 'react'
+import { pointerDown, pointerMove, pointerReset, pointerUp } from './virtualPointer'
 
 // 握拳多久退出手势，以及握多久才开始显示倒计时（毫秒）
 const FIST_EXIT_MS = 3000
@@ -26,6 +27,8 @@ const TOGGLE_DEBOUNCE_MS = 600
 const FIST_FOLD_COUNT = 3
 const PINCH_RATIO = 0.45
 const CLICK_DEBOUNCE_MS = 500
+// 手势光标的平滑：每帧往手的位置追这么多，越小越稳但越慢
+const CURSOR_SMOOTH = 0.35
 
 // A finger is "folded" when its tip is closer to the wrist than its PIP joint.
 // Fist when at least FIST_FOLD_COUNT of the four non-thumb fingers are folded.
@@ -195,7 +198,7 @@ export default function HandTracker() {
       }
       const el = countdownRef.current
       if (!el) return
-      if (n > 0 && mode === 'navigate' && palm) {
+      if (n > 0 && mode === 'navigate' && !onAgent && palm) {
         el.style.left = `${(1 - palm.x) * window.innerWidth}px`
         el.style.top = `${palm.y * window.innerHeight}px`
         el.textContent = String(n)
@@ -204,6 +207,13 @@ export default function HandTracker() {
         el.style.opacity = '0'
       }
     }
+    // 现在是不是在 Agent 页。Agent 页和 Mindspace 是两套手势：
+    // Agent 页一打开就是光标，捏合等于鼠标点击和拖动，不飞、不冻背景，Mindspace 完全不受影响；
+    // Mindspace 的浏览或静止状态记在 mode 里，切回来时原样恢复
+    let onAgent = false
+    // 手势光标在屏幕上的位置（屏幕点），和画面里的光标圈用同一个平滑，捏合就点在光标圈中心
+    let cursorX = -1
+    let cursorY = -1
     let lastToggleTs = 0
     let wasPinch = false
     let lastClickTs = 0
@@ -249,15 +259,41 @@ export default function HandTracker() {
           drawResult(result, canvasRef.current, video)
           window.dispatchEvent(new CustomEvent<HandLandmarkerResult>('kando-hand', { detail: result }))
 
+          // 切页面时换一套手势：进 Agent 页直接出光标、解冻背景；回 Mindspace 恢复离开前的状态
+          const nowOnAgent = window.location.pathname === '/themes'
+          if (nowOnAgent !== onAgent) {
+            onAgent = nowOnAgent
+            pointerReset()
+            wasPinch = false
+            const shownMode = onAgent ? 'fluid' : mode
+            window.dispatchEvent(new CustomEvent('kando-hand-mode', { detail: { mode: shownMode } }))
+            window.dispatchEvent(new CustomEvent('kando-canvas-freeze', { detail: { frozen: !onAgent && mode === 'fluid' } }))
+            baseHandSize = null
+            stabilizeBuffer = []
+          }
+
           if (result.landmarks.length > 0) {
             const hand = result.landmarks[0]
+
+            // 手势光标：跟手掌中心走，左右镜像，带一点平滑，然后告诉画面里的光标圈画在哪
+            const tx = (1 - hand[9].x) * window.innerWidth
+            const ty = hand[9].y * window.innerHeight
+            if (cursorX < 0) {
+              cursorX = tx
+              cursorY = ty
+            } else {
+              cursorX += (tx - cursorX) * CURSOR_SMOOTH
+              cursorY += (ty - cursorY) * CURSOR_SMOOTH
+            }
+            window.dispatchEvent(new CustomEvent('kando-hand-cursor', { detail: { x: cursorX, y: cursorY } }))
 
             // Fist toggles navigate/fluid mode — but is fully disabled while an
             // image is open. Then the only active gesture is a pinch to exit.
             const fist = isFist(hand)
             // 握拳切换模式改成在「松开」时生效，而且只认 1 秒内的快速握拳；握住不放是要退出手势，见下面的倒计时
             const quickFistReleased = !fist && wasFist && fistSince > 0 && ts - fistSince < TOGGLE_MAX_HOLD_MS
-            if (!detailOpen && quickFistReleased && ts - lastToggleTs > TOGGLE_DEBOUNCE_MS) {
+            // Agent 页没有浏览和静止之分，快速握拳不切换
+            if (!onAgent && !detailOpen && quickFistReleased && ts - lastToggleTs > TOGGLE_DEBOUNCE_MS) {
               mode = mode === 'fluid' ? 'navigate' : 'fluid'
               lastToggleTs = ts
               const frozen = mode === 'fluid'
@@ -285,7 +321,7 @@ export default function HandTracker() {
               setCountdown(0, hand[9])
             }
 
-            if (mode === 'fluid') {
+            if (mode === 'fluid' || onAgent) {
               // canvas is frozen; hand stirs the fluid (via the kando-hand event above)
               // and acts as a cursor: pinch (thumb tip + index tip) = click.
               const thumb = hand[4]
@@ -304,9 +340,33 @@ export default function HandTracker() {
                 // drives the reticle: outer ring contracts while pinched
                 window.dispatchEvent(new CustomEvent('kando-hand-pinch', { detail: { down: pinch } }))
               }
+              // Agent 页：手势就是鼠标。捏下去 = 按下，捏着挪 = 拖，松开 = 松开（没怎么挪就算点了一下），
+              // 不捏的时候光标挪动 = 鼠标悬停移动
+              if (onAgent) {
+                if (pinch && !wasPinch && ts - lastClickTs > CLICK_DEBOUNCE_MS) {
+                  pointerDown(cursorX, cursorY)
+                  lastClickTs = ts
+                } else if (!pinch && wasPinch) {
+                  pointerUp(cursorX, cursorY)
+                } else {
+                  pointerMove(cursorX, cursorY)
+                }
+                wasPinch = pinch
+                showState('Agent · Pinch to click')
+                dispatchCmd(0, 0, 0)
+                raf = requestAnimationFrame(loop)
+                return
+              }
+
               // The debounce also keeps the pinch that opened an image from
               // immediately closing it again.
-              if (pinch && !wasPinch && ts - lastClickTs > CLICK_DEBOUNCE_MS) {
+              // 光标停在侧边栏这类按钮上时，捏一下就点那个按钮（比如点 Agent 切过去），不去点后面的图
+              const ui = document.elementFromPoint(cursorX, cursorY)?.closest('.sidebar, button, a, [role="button"]')
+              if (pinch && !wasPinch && ui && !detailOpen && ts - lastClickTs > CLICK_DEBOUNCE_MS) {
+                pointerDown(cursorX, cursorY)
+                pointerUp(cursorX, cursorY)
+                lastClickTs = ts
+              } else if (pinch && !wasPinch && ts - lastClickTs > CLICK_DEBOUNCE_MS) {
                 if (detailOpen) {
                   // image open: single pinch = go back to mindspace
                   window.dispatchEvent(new CustomEvent('kando-hand-back'))
@@ -397,6 +457,10 @@ export default function HandTracker() {
             setCountdown(0, null)
             if (wasPinch) window.dispatchEvent(new CustomEvent('kando-hand-pinch', { detail: { down: false } }))
             wasPinch = false
+            // 手离开镜头：没松开的拖动先松开，光标下次从手出现的位置重新开始
+            pointerReset()
+            cursorX = -1
+            cursorY = -1
             showState('No hand detected')
             dispatchCmd(0, 0, 0)
           }
@@ -414,6 +478,7 @@ export default function HandTracker() {
     return () => {
       cancelled = true
       cancelAnimationFrame(raf)
+      pointerReset()
       window.removeEventListener('kando:detail-toggle', onDetailToggle)
       if (stream) stream.getTracks().forEach((t) => t.stop())
       if (landmarker) landmarker.close()

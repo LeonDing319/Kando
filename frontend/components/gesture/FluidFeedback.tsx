@@ -274,7 +274,6 @@ const overlayStyle: CSSProperties = {
 const RETICLE_RING = 46
 const RETICLE_DOT = 6
 const RETICLE_PINCH_SCALE = 0.6
-const RETICLE_SMOOTH = 0.35
 
 const reticleStyle: CSSProperties = {
   position: 'fixed',
@@ -358,30 +357,19 @@ export default function FluidFeedback() {
 
   useEffect(() => {
     if (!active) return
-    // reticle follows the same palm point the ripple and the pinch click use
-    let rx = -1
-    let ry = -1
+    // 光标圈画在手势光标的位置：位置由手势那边算好（已经平滑过），捏合也点在同一个地方
+    const onCursor = (e: Event) => {
+      const el = reticleRef.current
+      const d = (e as CustomEvent<{ x: number; y: number }>).detail
+      if (!el || !d) return
+      el.style.transform = `translate(${d.x}px, ${d.y}px)`
+      el.style.opacity = '1'
+    }
+    // 手离开镜头时光标圈藏起来
     const onHand = (e: Event) => {
       const el = reticleRef.current
-      if (!el) return
       const result = (e as CustomEvent<HandLandmarkerResult>).detail
-      if (!result || result.landmarks.length === 0) {
-        el.style.opacity = '0'
-        rx = -1
-        return
-      }
-      const palm = result.landmarks[0][9]
-      const tx = (1 - palm.x) * window.innerWidth
-      const ty = palm.y * window.innerHeight
-      if (rx < 0) {
-        rx = tx
-        ry = ty
-      } else {
-        rx += (tx - rx) * RETICLE_SMOOTH
-        ry += (ty - ry) * RETICLE_SMOOTH
-      }
-      el.style.transform = `translate(${rx}px, ${ry}px)`
-      el.style.opacity = '1'
+      if (el && (!result || result.landmarks.length === 0)) el.style.opacity = '0'
     }
     const onPinch = (e: Event) => {
       const ring = ringRef.current
@@ -390,9 +378,11 @@ export default function FluidFeedback() {
       ring.style.transform = `scale(${down ? RETICLE_PINCH_SCALE : 1})`
     }
     window.addEventListener('kando-hand', onHand)
+    window.addEventListener('kando-hand-cursor', onCursor)
     window.addEventListener('kando-hand-pinch', onPinch)
     return () => {
       window.removeEventListener('kando-hand', onHand)
+      window.removeEventListener('kando-hand-cursor', onCursor)
       window.removeEventListener('kando-hand-pinch', onPinch)
     }
   }, [active])
