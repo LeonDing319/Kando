@@ -7,7 +7,7 @@ import pytest
 import db
 import embedding
 import llm
-from agent import cover, expand, profile
+from agent import cover, execute, expand, profile
 
 
 @pytest.fixture
@@ -25,17 +25,33 @@ def fake_reply(payload: dict) -> dict:
     return {"choices": [{"message": {"content": json.dumps(payload)}}]}
 
 
+def tool_reply(name: str, args: dict, thought: str = "") -> dict:
+    """假的模型回复：调用一个工具。"""
+    return {"choices": [{"message": {"content": thought, "tool_calls": [
+        {"id": f"call_{name}", "type": "function",
+         "function": {"name": name, "arguments": json.dumps(args)}}]}}]}
+
+
+BODY = "A plaque on Pioneer 10. It shows a man and a woman. It maps the Sun against pulsars."
+
+
+def fake_llm(monkeypatch, replies, type_ok=True):
+    """按顺序回放模型回复；提交时的类型检查单独回答。"""
+    replies = iter(replies)
+
+    def chat(body, timeout=60):
+        system = body["messages"][0]["content"]
+        if system == execute.TYPE_CHECK_PROMPT:
+            return fake_reply({"match": type_ok, "why": "w"})
+        return next(replies)
+    monkeypatch.setattr(llm, "chat", chat)
+
+
 # ---------- 小工具 ----------
 
 def test_clean_url_drops_anchor_and_tracking():
     url = "https://example.com/a?id=3&utm_source=x&source=post_page#1#1"
-    assert expand.clean_url(url) == "https://example.com/a?id=3"
-
-
-def test_pick_sources_keeps_valid_indexes_in_order():
-    results = [{"url": f"https://e.com/{i}"} for i in range(3)]
-    assert expand.pick_sources({"sources": [2, 9, 0, 2]}, results) == ["https://e.com/2", "https://e.com/0"]
-    assert expand.pick_sources({"source": 1}, results) == ["https://e.com/1"]
+    assert execute.clean_url(url) == "https://example.com/a?id=3"
 
 
 def test_find_cover_url_prefers_og_image_and_resolves_relative():
@@ -81,62 +97,6 @@ def test_agent_nodes_do_not_change_the_profile(temp_db, monkeypatch):
 
 # ---------- 整个循环 ----------
 
-def test_run_expand_searches_again_when_results_are_not_enough(temp_db, monkeypatch):
-    replies = iter([
-        {"summary": "Drawn to space.", "keywords": [], "threads": []},          # 画像
-        {"intent": "i", "direction": "d", "queries": ["first query"]},          # 意图推理
-        {"enough": False, "query": "second query"},                             # 第 1 轮：不够
-        {"enough": True, "subject": "Pioneer plaque", "title": "Pioneer Plaque",  # 第 2 轮：写节点
-         "body": "A plaque.", "sources": [1, 0], "reason": "r"},
-    ])
-    searched = []
-    monkeypatch.setattr(llm, "chat", lambda body, timeout=60: fake_reply(next(replies)))
-    monkeypatch.setattr(llm, "search", lambda q, count=8: searched.append(q) or [
-        {"url": f"https://e.com/{q.replace(' ', '_')}", "title": q, "summary": "s"}])
-    asked = []
-    monkeypatch.setattr(cover, "download_cover",
-                        lambda url, subject, body, log: asked.append(subject) or (True, "agent_1.jpg"))
-    monkeypatch.setattr(embedding, "embed_image", lambda path: [0.0, 1.0])
-    monkeypatch.setattr(embedding, "embed_title", lambda text: [1.0, 0.0])
-
-    result = expand.run_expand(temp_db)
-
-    assert searched == ["first query", "second query"]
-    assert result["title"] == "Pioneer Plaque"
-    assert result["source_url"] == "https://e.com/second_query"
-    assert result["image_file"] == "agent_1.jpg"
-    assert asked == ["Pioneer plaque"]          # 找图用的是标准名，不是标题
-    assert result["image_vector"] == [0.0, 1.0]  # 有图就用图片向量，图谱才能连线
-    tools = [step["tool"] for step in result["trace"]]
-    assert tools == ["ReadMindspace", "InferIntent", "WebSearch", "Judge", "WebSearch", "Judge",
-                     "Write", "FindImage", "Embed", "Complete"]
-    assert all(step["status"] == "done" for step in result["trace"][:-1])
-    assert result["trace"][-1]["status"] == "complete"
-    assert "Pioneer Plaque" in result["trace"][-1]["result"][0]
-
-
-def test_run_fails_when_no_image_found_anywhere(temp_db, monkeypatch):
-    replies = iter([
-        {"summary": "s"},
-        {"intent": "i", "direction": "d", "queries": ["q"]},
-        {"enough": True, "subject": "X", "title": "T", "body": "B", "sources": [0]},
-    ])
-    monkeypatch.setattr(llm, "chat", lambda body, timeout=60: fake_reply(next(replies)))
-    monkeypatch.setattr(llm, "search", lambda q, count=8: [{"url": f"https://e.com/{q}", "title": "t"}])
-    tried = []
-    monkeypatch.setattr(cover, "download_cover", lambda url, subject, body, log: tried.append(url) or (True, None))
-    monkeypatch.setattr(cover, "download_wikipedia_image",
-                        lambda subject, body, log, trusted=True: tried.append("wiki"))
-    monkeypatch.setattr(cover, "download_commons_image", lambda subject, body, log: tried.append("commons"))
-
-    events = []
-    with pytest.raises(expand.ExpandError):
-        expand.run_expand(temp_db, emit=events.append)
-    # 四道都试过：来源网页、维基百科、按标准名再搜、维基共享资源
-    assert tried == ["https://e.com/q", "wiki", "https://e.com/X", "commons"]
-    assert events[-1]["tool"] == "FindImage" and events[-1]["status"] == "error"
-
-
 def test_same_name_ignores_case_and_punctuation():
     assert cover.same_name("Pioneer plaque", "pioneer Plaque")
     assert cover.same_name("Itō Jakuchū", "Itō Jakuchū")
@@ -150,23 +110,115 @@ def test_duplicate_image_is_detected(temp_db):
     assert cover.duplicates_collection([0.1, 1.0]) is None
 
 
-def test_run_expand_rejects_made_up_source(temp_db, monkeypatch):
-    replies = iter([
-        {"summary": "s"},
-        {"intent": "i", "direction": "d", "queries": ["q"]},
-        {"enough": True, "title": "T", "body": "B", "sources": [7]},  # 编号超出搜索结果
-    ])
-    monkeypatch.setattr(llm, "chat", lambda body, timeout=60: fake_reply(next(replies)))
-    monkeypatch.setattr(llm, "search", lambda q, count=8: [{"url": "https://e.com", "title": "t"}])
-
-    events = []
-    with pytest.raises(expand.ExpandError):
-        expand.run_expand(temp_db, emit=events.append)
-    assert events[-1]["status"] == "error"  # 出错时轨迹上最后一步标红
-
-
 def test_source_column_is_saved(temp_db):
     material_id = db.insert_material(url="", material_type="agent_expansion", theme_id=str(temp_db),
                                       title="T", body="B", source="https://e.com")
     saved = next(m for m in db.list_all_materials() if m["id"] == material_id)
     assert saved["source"] == "https://e.com"
+
+
+# ---------- 执行 Agent ----------
+
+PLAN = [fake_reply({"summary": "Drawn to space.", "keywords": [], "threads": []}),   # 画像
+        fake_reply({"intent": "i", "direction": "d", "queries": ["pioneer plaque"]})]  # 意图推理
+
+
+def fake_tools(monkeypatch, images=("agent_1.jpg",)):
+    monkeypatch.setattr(llm, "search", lambda q, count=6: [
+        {"url": f"https://e.com/{q.replace(' ', '_')}#top", "title": q, "summary": "s"}])
+    found = iter(images)
+    monkeypatch.setattr(cover, "download_wikipedia_image",
+                        lambda name, body, log, trusted=True: next(found, None))
+    monkeypatch.setattr(cover, "download_commons_image", lambda name, body, log: None)
+    monkeypatch.setattr(embedding, "embed_image", lambda path: [0.0, 1.0])
+    monkeypatch.setattr(embedding, "embed_title", lambda text: [1.0, 0.0])
+
+
+SUBMIT = {"subject": "Pioneer plaque", "title": "Pioneer Plaque", "body": BODY,
+          "sources": [0], "image": "agent_1.jpg", "reason": "r"}
+
+
+def test_agent_chooses_its_own_tools_until_submit_is_accepted(temp_db, monkeypatch):
+    fake_llm(monkeypatch, PLAN + [
+        tool_reply("web_search", {"query": "pioneer plaque"}, "Search first."),
+        tool_reply("find_image", {"where": "wikipedia", "subject": "Pioneer plaque", "description": "d"}),
+        tool_reply("submit_node", SUBMIT),
+    ])
+    fake_tools(monkeypatch)
+
+    result = expand.run_expand(temp_db)
+
+    assert result["title"] == "Pioneer Plaque"
+    assert result["source_url"] == "https://e.com/pioneer_plaque"  # 锚点去掉了
+    assert result["image_file"] == "agent_1.jpg"
+    tools = [step["tool"] for step in result["trace"]]
+    assert tools == ["ReadMindspace", "InferIntent", "Think", "WebSearch", "FindImage",
+                     "Write", "Embed", "Complete"]
+    assert result["trace"][-1]["status"] == "complete"
+
+
+def test_submit_is_rejected_until_the_node_is_complete(temp_db, monkeypatch):
+    fake_llm(monkeypatch, PLAN + [
+        tool_reply("web_search", {"query": "pioneer plaque"}),
+        tool_reply("submit_node", {**SUBMIT, "sources": [7]}),          # 编号是编的
+        tool_reply("submit_node", SUBMIT),                               # 还没找图
+        tool_reply("find_image", {"where": "wikipedia", "subject": "Pioneer plaque", "description": "d"}),
+        tool_reply("submit_node", {**SUBMIT, "body": "Too short."}),     # 正文不够 3 句
+        tool_reply("submit_node", SUBMIT),
+    ])
+    fake_tools(monkeypatch)
+
+    result = expand.run_expand(temp_db)
+
+    writes = [s["result"][0] for s in result["trace"] if s["tool"] == "Write"]
+    assert writes[0].startswith("Rejected: sources")
+    assert writes[1].startswith("Rejected: image")
+    assert writes[2].startswith("Rejected: body")
+    assert writes[3] == "r"
+
+
+def test_wrong_kind_or_duplicate_is_rejected(temp_db, monkeypatch):
+    fake_llm(monkeypatch, PLAN + [
+        tool_reply("web_search", {"query": "pioneer plaque"}),
+        tool_reply("find_image", {"where": "wikipedia", "subject": "Pioneer plaque", "description": "d"}),
+        tool_reply("submit_node", {**SUBMIT, "subject": "Sputnik 1", "title": "Sputnik 1"}),  # 收藏里已有
+        tool_reply("submit_node", SUBMIT),                                                    # 类型不对
+    ] + [tool_reply("web_search", {"query": f"q{i}"}) for i in range(20)], type_ok=False)
+    fake_tools(monkeypatch)
+
+    events = []
+    with pytest.raises(execute.ExecuteError):
+        expand.run_expand(temp_db, emit=events.append)
+    writes = [e["result"][0] for e in events if e["tool"] == "Write" and e["status"] == "done"]
+    assert "already in the collection" in writes[0]
+    assert writes[1].startswith("Rejected: Wrong kind")
+
+
+def test_run_stops_after_too_many_tool_calls(temp_db, monkeypatch):
+    fake_llm(monkeypatch, PLAN + [tool_reply("web_search", {"query": f"q{i}"}) for i in range(30)])
+    fake_tools(monkeypatch)
+
+    events = []
+    with pytest.raises(execute.ExecuteError, match="tool calls"):
+        expand.run_expand(temp_db, emit=events.append)
+    searches = {e["id"] for e in events if e["tool"] == "WebSearch"}
+    assert len(searches) == execute.MAX_TOOL_CALLS
+    assert events[-1]["tool"] == "Stop" and events[-1]["status"] == "error"  # 轨迹最后一步标红
+
+
+def test_unused_images_are_deleted(temp_db, monkeypatch, tmp_path):
+    monkeypatch.setattr(db, "UPLOADS_DIR", tmp_path)
+    for name in ("agent_1.jpg", "agent_2.jpg"):
+        (tmp_path / name).write_bytes(b"x")
+    fake_llm(monkeypatch, PLAN + [
+        tool_reply("web_search", {"query": "pioneer plaque"}),
+        tool_reply("find_image", {"where": "wikipedia", "subject": "Pioneer plaque", "description": "d"}),
+        tool_reply("find_image", {"where": "wikipedia", "subject": "Pioneer plaque", "description": "d"}),
+        tool_reply("submit_node", {**SUBMIT, "image": "agent_2.jpg"}),
+    ])
+    fake_tools(monkeypatch, images=("agent_1.jpg", "agent_2.jpg"))
+
+    expand.run_expand(temp_db)
+
+    assert not (tmp_path / "agent_1.jpg").exists()
+    assert (tmp_path / "agent_2.jpg").exists()

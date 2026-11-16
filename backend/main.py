@@ -18,6 +18,7 @@ from db import IMAGES_DIR, UPLOADS_DIR
 from classify import classify, attach, classify_lock
 from graph import compute_links
 from llm import LLMError
+from agent.execute import ExecuteError
 from agent.expand import run_expand, ExpandError
 from agent.profile import ProfileError
 
@@ -214,7 +215,7 @@ def run_agent(theme_id: int):
         try:
             result = run_expand(theme_id, emit=events.put)
             events.put({"type": "node", "node": save_agent_node(theme_id, result)})
-        except (ExpandError, ProfileError, LLMError) as e:
+        except (ExpandError, ExecuteError, ProfileError, LLMError) as e:
             events.put({"type": "error", "message": str(e)})
         finally:
             events.put(finished)

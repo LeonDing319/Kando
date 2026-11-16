@@ -55,9 +55,10 @@ export function TraceView({ steps }: { steps: TraceStep[] }) {
   )
 }
 
-// 卡片上那行小字：优先用推理理由（Write 这一步的第一行结果），没有就用正文第一句
+// 卡片上那行小字：优先用推理理由（最后一次提交成功的 Write 第一行结果），没有就用正文第一句。
+// 提交可能先被打回几次，所以从后往前找
 function cardSummary(node: AgentNode): string {
-  const write = node.trace?.find((s) => s.tool === 'Write')
+  const write = node.trace?.findLast((s) => s.tool === 'Write')
   if (write?.result[0]) return write.result[0]
   return node.body.split(/(?<=[.!?])\s/)[0] ?? ''
 }
