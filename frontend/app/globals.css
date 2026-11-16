@@ -1494,22 +1494,22 @@ a {
   transform: translate(-4px, -4px);
 }
 
-/* 平时：四个角快速闪两下（约 0.6 秒），再藏 1.5 秒，一直循环，提示这块可以点 */
+/* 平时：四个角慢慢闪两下（共 3 秒），再藏 1.5 秒，一直循环，提示这块可以点 */
 .agent_showcase_corner {
-  animation: agent_showcase_corner_blink 2.1s ease-in-out infinite;
+  animation: agent_showcase_corner_blink 4.5s ease-in-out infinite;
 }
 
 @keyframes agent_showcase_corner_blink {
-  0%, 29%, 100% {
+  0%, 66.7%, 100% {
     opacity: 0;
   }
-  7% {
+  16.7% {
     opacity: 0.9;
   }
-  14% {
+  33.3% {
     opacity: 0.15;
   }
-  21% {
+  50% {
     opacity: 0.9;
   }
 }
