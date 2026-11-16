@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 // Agent 面板：点水晶球右下角的 Agent 按钮后，从右边滑出的黑底面板。
 // 上面是这一轮的推理轨迹，下面的 History 是这个主题里 Agent 以前带回的节点，每个一张横向卡片。
@@ -25,32 +25,121 @@ export type AgentNode = {
 
 // 推理轨迹：每一步一行，左边一个圆点（跑完绿色，正在跑灰色闪烁，出错红色），
 // 加粗的工具名，括号里是参数，下面用 └ 接结果。
-// 最后一步是整轮完成：圆点换成发光的金色星星，第二行是一句名言
+// 最后一步是整轮完成：圆点换成发光的金色星星，第二行是一句名言。
+//
+// 默认只让人看到「做了什么」和「结果如何」，细节折起来，点一下展开：
+// 1. 一步的结果有 4 行以上，只留 2 行，剩下的折成「… +N lines」（只多 1 行就不折了，折了反而啰嗦）。
+//    找图那一步留最后一行，因为最后一行才是结果
+// 2. 连续几次被打回的提交，合成一行「Rejected N times」
+// 3. 单行文字太长，只显示两行，点一下看全
+const MAX_LINES = 2
+
+function isRejected(s: TraceStep): boolean {
+  return s.tool === 'Write' && !!s.result[0]?.startsWith('Rejected')
+}
+
+// 把步骤分组：连续被打回的提交（中间夹着的 Think 也算）归成一组，其他每步自己一组
+function groupSteps(steps: TraceStep[]): TraceStep[][] {
+  const groups: TraceStep[][] = []
+  let i = 0
+  while (i < steps.length) {
+    let j = i
+    if (isRejected(steps[i])) {
+      while (true) {
+        if (steps[j + 1] && isRejected(steps[j + 1])) j += 1
+        else if (steps[j + 1]?.tool === 'Think' && steps[j + 2] && isRejected(steps[j + 2])) j += 2
+        else break
+      }
+    }
+    groups.push(steps.slice(i, j + 1))
+    i = j + 1
+  }
+  return groups
+}
+
+function StepView({ step, open, onToggle }: { step: TraceStep; open: boolean; onToggle: () => void }) {
+  const done = step.status === 'complete'
+  // 正在跑的那一步不折，让新的一行实时冒出来
+  const canFold = step.status !== 'running' && !done && step.result.length > MAX_LINES + 1
+  const fold = canFold && !open
+  const lines = !fold ? step.result : step.tool === 'FindImage' ? step.result.slice(-1) : step.result.slice(0, MAX_LINES)
+  const hidden = step.result.length - lines.length
+  return (
+    <li className="agent_trace_step">
+      <div className="agent_trace_head">
+        {done ? <span className="agent_trace_star">✦</span> : <span className={`agent_trace_dot ${step.status}`} />}
+        <span className="agent_trace_tool">{step.tool}</span>
+        {step.args && <span className="agent_trace_args">({step.args})</span>}
+      </div>
+      {lines.map((line, i) => (
+        <div
+          key={i}
+          className={`agent_trace_line${done ? (i === 0 ? ' complete' : ' quote') : ''}`}
+          onClick={done ? undefined : onToggle}
+        >
+          <span className="agent_trace_branch">{i === 0 ? '└' : ''}</span>
+          <span className={!done && !open ? 'agent_trace_clamp' : undefined}>{line}</span>
+        </div>
+      ))}
+      {canFold && (
+        <button type="button" className="agent_trace_more" onClick={onToggle}>
+          {open ? 'show less' : `… +${hidden} lines`}
+        </button>
+      )}
+    </li>
+  )
+}
+
 export function TraceView({ steps }: { steps: TraceStep[] }) {
+  // 记住哪些步骤被点开了。单步用它的 id，一组被打回的提交用 "g" 加第一步的 id
+  const [opened, setOpened] = useState<Set<string>>(new Set())
+  const toggle = (key: string) =>
+    setOpened((old) => {
+      const next = new Set(old)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+
   return (
     <ol className="agent_trace">
-      {steps.map((s) => (
-        <li key={s.id} className="agent_trace_step">
-          <div className="agent_trace_head">
-            {s.status === 'complete' ? (
-              <span className="agent_trace_star">✦</span>
-            ) : (
-              <span className={`agent_trace_dot ${s.status}`} />
-            )}
-            <span className="agent_trace_tool">{s.tool}</span>
-            {s.args && <span className="agent_trace_args">({s.args})</span>}
-          </div>
-          {s.result.map((line, i) => (
-            <div
-              key={i}
-              className={`agent_trace_line${s.status === 'complete' ? (i === 0 ? ' complete' : ' quote') : ''}`}
-            >
-              <span className="agent_trace_branch">{i === 0 ? '└' : ''}</span>
-              <span>{line}</span>
+      {groupSteps(steps).map((group) => {
+        const first = group[0]
+        const rejects = group.filter(isRejected).length
+        const groupKey = `g${first.id}`
+        if (rejects < 2 || opened.has(groupKey)) {
+          return (
+            <Fragment key={first.id}>
+              {group.map((s) => (
+                <StepView key={s.id} step={s} open={opened.has(String(s.id))} onToggle={() => toggle(String(s.id))} />
+              ))}
+              {rejects >= 2 && (
+                <li className="agent_trace_step">
+                  <button type="button" className="agent_trace_more" onClick={() => toggle(groupKey)}>
+                    show less
+                  </button>
+                </li>
+              )}
+            </Fragment>
+          )
+        }
+        return (
+          <li key={first.id} className="agent_trace_step">
+            <div className="agent_trace_head">
+              <span className="agent_trace_dot done" />
+              <span className="agent_trace_tool">Write</span>
+              {first.args && <span className="agent_trace_args">({first.args})</span>}
             </div>
-          ))}
-        </li>
-      ))}
+            <div className="agent_trace_line">
+              <span className="agent_trace_branch">└</span>
+              <span>Rejected {rejects} times</span>
+            </div>
+            <button type="button" className="agent_trace_more" onClick={() => toggle(groupKey)}>
+              … +{group.length} steps
+            </button>
+          </li>
+        )
+      })}
     </ol>
   )
 }
