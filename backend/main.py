@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 import db
 import embedding
+import proactive
 from db import IMAGES_DIR, UPLOADS_DIR
 from classify import classify, attach, classify_lock
 from graph import compute_links
@@ -119,7 +120,9 @@ async def upload_image(
 
     if theme_choice == "auto":
         try:
-            return await run_in_threadpool(classify, str(target_path), title, save)
+            result = await run_in_threadpool(classify, str(target_path), title, save)
+            await run_in_threadpool(proactive.record, result["theme_id"], "upload")
+            return result
         except LLMError as e:
             target_path.unlink(missing_ok=True)  # 分类失败就不留这张图，免得出现没有主题的素材
             raise HTTPException(status_code=502, detail=str(e))
@@ -146,6 +149,7 @@ async def upload_image(
     if not result:
         target_path.unlink(missing_ok=True)
         raise HTTPException(status_code=404, detail="theme not found")
+    await run_in_threadpool(proactive.record, theme_id, "upload")
     return result
 
 
@@ -168,7 +172,11 @@ def patch_material(material_id: int, payload: MaterialTextUpdate):
 
 @app.delete("/materials/{material_id}")
 def del_material(material_id: int):
+    material = db.get_material(material_id)
     db.delete_material(material_id)
+    # 删掉的是 Agent 带回的节点：算一次明确的拒绝，给这个主题降温
+    if material and material["type"] == "agent_expansion" and material["theme_id"]:
+        proactive.record(int(material["theme_id"]), "delete_node", material_id)
     return {"ok": True, "id": material_id}
 
 
@@ -199,6 +207,31 @@ def save_agent_node(theme_id: int, result: dict) -> dict:
     )
     saved = next(m for m in db.list_all_materials() if m["id"] == material_id)
     return _to_preview(saved)
+
+
+proactive.save_node = save_agent_node
+
+
+class UserEvent(BaseModel):
+    theme_id: int
+    kind: str
+    material_id: int | None = None
+
+
+@app.post("/events")
+def add_event(event: UserEvent):
+    """前端上报用户动作：进入主题、看图超过 5 秒、点开 Agent 带回的节点。"""
+    if event.kind not in ("enter", "dwell", "open_node"):
+        raise HTTPException(status_code=400, detail="unknown event kind")
+    if db.get_theme(event.theme_id) is None:
+        raise HTTPException(status_code=404, detail="theme not found")
+    proactive.record(event.theme_id, event.kind, event.material_id)
+    return {"ok": True}
+
+
+@app.get("/proactive/status")
+def proactive_status():
+    return proactive.status()
 
 
 @app.post("/themes/{theme_id}/agent/run")

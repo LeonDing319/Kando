@@ -67,6 +67,18 @@ def init_db() -> None:
             )
             """
         )
+        # 用户行为记录：Proactive 用它给每个主题算热度。kind 是动作类型，material_id 只有和某个节点有关时才填
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                theme_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                material_id INTEGER,
+                created_at INTEGER NOT NULL
+            )
+            """
+        )
         # 主题封面大图是后加的字段，记的是素材编号，已有的库补上这一列
         theme_columns = [r[1] for r in conn.execute("PRAGMA table_info(themes)")]
         if "cover_id" not in theme_columns:
@@ -208,3 +220,26 @@ def update_material_text(material_id: int, title: str, body: str) -> None:
 def delete_material(material_id: int) -> None:
     with get_connection() as conn:
         conn.execute("DELETE FROM materials WHERE id = ?", (material_id,))
+
+
+# ---------- 用户行为记录 ----------
+
+def add_event(theme_id: int | str, kind: str, material_id: int | None = None,
+              created_at: int | None = None) -> None:
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT INTO events (theme_id, kind, material_id, created_at) VALUES (?, ?, ?, ?)",
+            (str(theme_id), kind, material_id, created_at or int(time.time())),
+        )
+
+
+def list_events() -> list[dict]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM events ORDER BY id").fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_material(material_id: int) -> dict | None:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM materials WHERE id = ?", (material_id,)).fetchone()
+    return _row_to_material(row) if row else None
