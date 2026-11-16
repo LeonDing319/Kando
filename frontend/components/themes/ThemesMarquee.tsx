@@ -10,9 +10,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 const COLUMNS = 6
-// 弧线形状：屏幕中间最低处在屏幕高度的 45%，左右两个屏幕边缘翘到 8%
+// 弧线形状：屏幕中间最低处在屏幕高度的 45%，左右两个屏幕边缘翘到 12%
 const ARC_DEPTH = 0.45
-const ARC_EDGE = 0.08
+const ARC_EDGE = 0.12
 const FADE = 64           // 弧线内侧这么多像素里，卡片从实到完全透明（56 加大 15%）
 const SPEED_MIN = 18.5    // 每秒往下流动的像素数，每列在这个范围里取一个（14 到 22 起，先后两次各加快 15%）
 const SPEED_MAX = 29.1
