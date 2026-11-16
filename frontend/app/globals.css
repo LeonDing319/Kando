@@ -1413,7 +1413,7 @@ a {
 }
 
 /* 名言：字本身是黄色不变，一道亮光从左往右扫过去 */
-.agent_showcase .agent_trace_line.quote > span:last-child {
+.agent_showcase_quote {
   color: transparent;
   background-image: linear-gradient(
     100deg,
@@ -1436,16 +1436,6 @@ a {
   to {
     background-position: 0% 0;
   }
-}
-
-/* 交付块最上面一行：完成时间，靠右 */
-.agent_showcase_time {
-  text-align: right;
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: 12px;
-  line-height: 1.55;
-  margin-bottom: 2px;
-  white-space: nowrap;
 }
 
 .agent_showcase_complete {
@@ -1532,10 +1522,61 @@ a {
 }
 
 
-/* 交付那一块：标题、正文、分支线、时间全部纯白，不带透明 */
-.agent_showcase_complete .agent_trace_tool,
-.agent_showcase_complete .agent_trace_line.complete,
-.agent_showcase_complete .agent_trace_branch,
-.agent_showcase_time {
+
+/* 交付块：终端等宽字，全部纯白（名言除外） */
+.agent_showcase_complete {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 13.5px;
+  line-height: 1.55;
   color: #ffffff;
+}
+
+/* 第一行：星星、标题在左，时间推到最右，三者上下居中 */
+.agent_showcase_head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent_showcase_heading {
+  font-weight: 700;
+}
+
+.agent_showcase_time {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* 打字机光标：字尾的下划线，停着时一闪一闪 */
+.agent_showcase_cursor.blink {
+  animation: agent_showcase_cursor_blink 1s steps(1) infinite;
+}
+
+@keyframes agent_showcase_cursor_blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* 正文：上面留一行空，左边空出分支线的位置，和下面滚动的步骤缩进一致 */
+.agent_showcase_body {
+  position: relative;
+  padding: 1.55em 0 0 34px;
+}
+
+/* 分支线：从标题下面一直往下，穿过空行，拐到正文第一行中间 */
+.agent_showcase_elbow {
+  position: absolute;
+  left: 20px;
+  top: 2px;
+  width: 8px;
+  height: calc(1.55em * 1.5 - 2px);
+  border-left: 1px solid #ffffff;
+  border-bottom: 1px solid #ffffff;
+}
+
+.agent_showcase_quote {
+  font-style: italic;
 }

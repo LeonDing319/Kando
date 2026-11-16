@@ -20,6 +20,53 @@ function formatTime(ts: number): string {
   return `${date} · ${time}`
 }
 
+// 打字机节奏：一个字一个字打出来，停 5 秒，再一个字一个字退掉，空一会儿，重来
+const TYPE_MS = 70      // 打一个字
+const HOLD_MS = 5000    // 打完停留
+const ERASE_MS = 40     // 退一个字
+const EMPTY_MS = 1200   // 全退完空着
+
+// 完成时间的打字机效果：字尾跟着一个下划线光标，打字和退格时常亮，停着时一闪一闪。
+// 外框按整串字的宽度占好位置（等宽字，一个字一个 ch），打字时左右不会跳
+function TypewriterTime({ text }: { text: string }) {
+  const [shown, setShown] = useState(0)
+  const [typing, setTyping] = useState(true)
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    let count = 0
+    const type = () => {
+      setTyping(true)
+      count += 1
+      setShown(count)
+      if (count < text.length) timer = setTimeout(type, TYPE_MS)
+      else {
+        setTyping(false)
+        timer = setTimeout(erase, HOLD_MS)
+      }
+    }
+    const erase = () => {
+      setTyping(true)
+      count -= 1
+      setShown(count)
+      if (count > 0) timer = setTimeout(erase, ERASE_MS)
+      else {
+        setTyping(false)
+        timer = setTimeout(type, EMPTY_MS)
+      }
+    }
+    timer = setTimeout(type, TYPE_MS)
+    return () => clearTimeout(timer)
+  }, [text])
+
+  return (
+    <span className="agent_showcase_time" style={{ width: `${text.length + 1}ch` }}>
+      {text.slice(0, shown)}
+      <span className={`agent_showcase_cursor${typing ? '' : ' blink'}`}>_</span>
+    </span>
+  )
+}
+
 type Material = {
   id: number | string
   title: string
@@ -67,21 +114,13 @@ export default function AgentShowcase({
     }
   }, [refreshKey])
 
-  // 完成那一步固定在最上面；其余的推理步骤放在下面循环滚动
-  // 完成那一步换成交付口吻：标题写 Delivered · Proactive Agent，
-  // 第一行说趁你不在找到了什么、放进了哪个主题；第二行名言不变
-  const complete = steps
-    ? steps
-        .filter((s) => s.status === 'complete')
-        .map((s) => ({
-          ...s,
-          tool: 'Delivered · Proactive Agent',
-          args: '',
-          result: target
-            ? [`While you were away, I found "${target.title}" for your ${target.theme.name} space.`, ...s.result.slice(1)]
-            : s.result,
-        }))
-    : []
+  // 完成那一步固定在最上面，换成交付口吻：
+  // 标题 Delivered · Proactive Agent；正文说趁你不在找到了什么、放进了哪个主题；名言照用原来的
+  const completeStep = steps?.find((s) => s.status === 'complete') ?? null
+  const deliveredLine = target
+    ? `While you were away, I found "${target.title}" for your ${target.theme.name} space.`
+    : completeStep?.result[0] ?? ''
+  const quote = completeStep?.result[1] ?? ''
   // 步骤整列往下走，新的从顶上进来：所以倒过来排，第 1 步在最下面最先进场，之后第 2、3 步依次从顶上冒出来
   const rest = steps ? steps.filter((s) => s.status !== 'complete').reverse() : []
 
@@ -103,9 +142,8 @@ export default function AgentShowcase({
       <div className="agent_showcase_title">Kando Agent</div>
       {steps && (
         <div className="agent_showcase_trace">
-          {complete.length > 0 && (
-            // Complete 整块可以点：鼠标放上去四个角出现白色圆角线，点了打开这个节点
-            // 最上面靠右写这一轮完成的时间
+          {completeStep && (
+            // 交付块整块可以点：四个角定时闪，鼠标放上去常亮，点了打开这个节点
             <div
               className="agent_showcase_complete"
               role="button"
@@ -119,9 +157,18 @@ export default function AgentShowcase({
               <span className="agent_showcase_corner tr" />
               <span className="agent_showcase_corner bl" />
               <span className="agent_showcase_corner br" />
-              {/* 完成时间单独一行，靠右放在交付标题上面：标题太长，同一行放不下 */}
-              {finishedAt && <div className="agent_showcase_time">{formatTime(finishedAt)}</div>}
-              <TraceView steps={complete} />
+              {/* 第一行：左边星星加交付标题，右边完成时间，上下居中对齐 */}
+              <div className="agent_showcase_head">
+                <span className="agent_trace_star">✦</span>
+                <span className="agent_showcase_heading">Delivered · Proactive Agent</span>
+                {finishedAt && <TypewriterTime text={formatTime(finishedAt)} />}
+              </div>
+              {/* 空一行再接正文；左边那条 └ 线拉长，穿过空行接到正文 */}
+              <div className="agent_showcase_body">
+                <span className="agent_showcase_elbow" />
+                <div className="agent_showcase_result">{deliveredLine}</div>
+                {quote && <div className="agent_showcase_quote">{quote}</div>}
+              </div>
             </div>
           )}
           {rest.length > 0 && (
