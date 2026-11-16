@@ -1456,7 +1456,7 @@ a {
   position: absolute;
   width: 18px;
   height: 18px;
-  border: 0 solid rgba(255, 255, 255, 0.9);
+  border: 0 solid #ffffff;
   opacity: 0;
   transition: opacity 0.25s ease, transform 0.25s ease;
   pointer-events: none;
@@ -1508,13 +1508,13 @@ a {
     opacity: 0;
   }
   16.7% {
-    opacity: 0.9;
+    opacity: 1;
   }
   33.3% {
     opacity: 0.15;
   }
   50% {
-    opacity: 0.9;
+    opacity: 1;
   }
 }
 
