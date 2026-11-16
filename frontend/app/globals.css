@@ -1441,6 +1441,64 @@ a {
 /* Complete 那一行右边的完成时间：和 Complete 同一行、贴右边 */
 .agent_showcase_complete {
   position: relative;
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+}
+
+/* 四个断开的白色圆角：平时藏着，鼠标放上去淡入。
+   画在内容外面一圈，不影响文字和标题左右对齐 */
+.agent_showcase_corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 0 solid rgba(255, 255, 255, 0.9);
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  pointer-events: none;
+}
+
+.agent_showcase_corner.tl {
+  top: -12px;
+  left: -16px;
+  border-top-width: 1.5px;
+  border-left-width: 1.5px;
+  border-top-left-radius: 12px;
+  transform: translate(4px, 4px);
+}
+
+.agent_showcase_corner.tr {
+  top: -12px;
+  right: -16px;
+  border-top-width: 1.5px;
+  border-right-width: 1.5px;
+  border-top-right-radius: 12px;
+  transform: translate(-4px, 4px);
+}
+
+.agent_showcase_corner.bl {
+  bottom: -12px;
+  left: -16px;
+  border-bottom-width: 1.5px;
+  border-left-width: 1.5px;
+  border-bottom-left-radius: 12px;
+  transform: translate(4px, -4px);
+}
+
+.agent_showcase_corner.br {
+  bottom: -12px;
+  right: -16px;
+  border-bottom-width: 1.5px;
+  border-right-width: 1.5px;
+  border-bottom-right-radius: 12px;
+  transform: translate(-4px, -4px);
+}
+
+/* 鼠标放上去：四个角淡入，同时从里往外轻轻撑开到位 */
+.agent_showcase_complete:hover .agent_showcase_corner,
+.agent_showcase_complete:focus-visible .agent_showcase_corner {
+  opacity: 1;
+  transform: translate(0, 0);
 }
 
 .agent_showcase_time {

@@ -48,16 +48,19 @@ export default function ThemeGraphCard({
   themeId,
   themeName,
   themeCreatedAt,
+  initialSelectedId,
   onClose,
 }: {
   themeId: number
   themeName: string
   themeCreatedAt: number
+  // 打开时直接选中的节点（从 Agent 页中间的 Complete 点进来时用）
+  initialSelectedId?: string
   onClose: () => void
 }) {
   const [data, setData] = useState<GraphData | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null)
   const [panelWidth, setPanelWidth] = useState(() =>
     Math.max(PANEL_WIDTH_MIN, window.innerWidth * 0.8 * PANEL_WIDTH_RATIO),
   )

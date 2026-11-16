@@ -66,6 +66,8 @@ export default function ThemesClient({
   initialData: Theme[] | null
 }) {
   const [activeTheme, setActiveTheme] = useState<Theme | null>(null)
+  // 从中间 Complete 点进来时，打开主题后直接显示的那个节点
+  const [activeNodeId, setActiveNodeId] = useState<string | undefined>(undefined)
   // 每关一次主题卡片加 1，让中间的轨迹重新拿最新一轮
   const [showcaseKey, setShowcaseKey] = useState(0)
 
@@ -107,7 +109,13 @@ export default function ThemesClient({
 
   return (
     <main className="themes_root">
-      <AgentShowcase refreshKey={showcaseKey} />
+      <AgentShowcase
+        refreshKey={showcaseKey}
+        onOpen={(theme, nodeId) => {
+          setActiveNodeId(nodeId)
+          setActiveTheme(theme)
+        }}
+      />
 
       {initialData === null && (
         <div className="themes_status">Failed to load. Make sure backend is running on :8000.</div>
@@ -125,7 +133,10 @@ export default function ThemesClient({
               return (
               <article
                 className="themes_card"
-                onClick={() => setActiveTheme(theme)}
+                onClick={() => {
+                  setActiveNodeId(undefined)
+                  setActiveTheme(theme)
+                }}
                 style={{
                   cursor: 'pointer',
                   // 磨砂写在行内：写在 class 里背景近乎透明时浏览器会省掉不画
@@ -153,6 +164,7 @@ export default function ThemesClient({
           themeId={activeTheme.id}
           themeName={activeTheme.name}
           themeCreatedAt={activeTheme.created_at}
+          initialSelectedId={activeNodeId}
           onClose={() => {
             setActiveTheme(null)
             setShowcaseKey((k) => k + 1)
