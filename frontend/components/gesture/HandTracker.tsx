@@ -150,7 +150,8 @@ const countdownStyle: CSSProperties = {
 
 const canvasStyle: CSSProperties = {
   width: '100%',
-  height: 'auto',
+  height: '100%',
+  objectFit: 'cover',
   display: 'block',
   transform: 'scaleX(-1)',
 }
@@ -423,14 +424,28 @@ export default function HandTracker() {
     }
   }, [enabled])
 
+  // 面板高度跟左边侧边栏一样：两边都在屏幕竖直正中，高度一样，上下边就对齐了。
+  // 宽度不变，还是 300，整体接近正方形
+  const [panelHeight, setPanelHeight] = useState<number | null>(null)
+  useEffect(() => {
+    if (!enabled) return
+    const sidebar = document.querySelector<HTMLElement>('.sidebar')
+    if (!sidebar) return
+    const measure = () => setPanelHeight(sidebar.offsetHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(sidebar)
+    return () => observer.disconnect()
+  }, [enabled])
+
   if (!enabled) return null
 
   return (
     <div style={wrapStyle}>
       {createPortal(<div ref={countdownRef} style={countdownStyle} />, document.body)}
-      <div className="hand-panel" style={panelStyle}>
+      <div className="hand-panel" style={{ ...panelStyle, height: panelHeight ?? undefined }}>
         <video ref={videoRef} playsInline muted style={{ display: 'none' }} />
-        {/* 一开始就按摄像头的 4:3 占好位置，面板直接是最终大小，不会先扁后高 */}
+        {/* 摄像头画面铺满面板，多出来的上下或左右裁掉，不变形 */}
         <canvas ref={canvasRef} width={640} height={480} style={canvasStyle} />
         <div
           ref={stateRef}
