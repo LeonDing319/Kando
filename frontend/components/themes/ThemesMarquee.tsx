@@ -9,7 +9,8 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 
-const COLUMNS = 6
+export const THEMES_COLUMNS = 6
+const COLUMNS = THEMES_COLUMNS
 // 弧线形状：屏幕中间最低处在屏幕高度的 45%，左右两个屏幕边缘翘到 8%
 const ARC_DEPTH = 0.45
 const ARC_EDGE = 0.08
@@ -45,7 +46,7 @@ export default function ThemesMarquee<T extends { id: number }>({
   renderCard,
 }: {
   themes: T[]
-  renderCard: (theme: T) => React.ReactNode
+  renderCard: (theme: T, column: number) => React.ReactNode
 }) {
   // 每列一份打乱后的主题顺序，再给一个速度和起点（0 到 1 之间，表示一圈里走到哪了）
   const columns: Column<T>[] = useMemo(
@@ -141,7 +142,7 @@ export default function ThemesMarquee<T extends { id: number }>({
           <div className="themes_marquee_track" ref={(el) => { trackRefs.current[c] = el }}>
             {[...col.items, ...col.items].map((theme, i) => (
               <div key={`${theme.id}-${i}`} className="themes_marquee_item">
-                {renderCard(theme)}
+                {renderCard(theme, c)}
               </div>
             ))}
           </div>

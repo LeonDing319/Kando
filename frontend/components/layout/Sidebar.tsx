@@ -94,6 +94,8 @@ export default function Sidebar() {
   const classes = ['sidebar']
   if (collapsed) classes.push('collapsed')
   if (hidden) classes.push('hidden')
+  // Agent 页背景偏亮，侧边栏单独加一点灰底、字调亮；Mindspace 那边保持原样
+  if (pathname === '/themes') classes.push('sidebar-agent')
 
   const [handEnabled, setHandEnabled] = useState(false)
   // 手势也可能被别处关掉（握拳 3 秒倒计时），按钮文字跟着变

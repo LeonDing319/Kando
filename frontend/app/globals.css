@@ -79,6 +79,14 @@ a {
     inset 0 -12px 28px -10px rgba(255, 255, 255, 0.5);
 }
 
+.sidebar.sidebar-agent {
+  background: rgba(40, 40, 52, 0.1);
+}
+
+.sidebar.sidebar-agent .sidebar-item:not(.active) {
+  color: rgba(255, 255, 255, 0.92);
+}
+
 .sidebar.hidden {
   opacity: 0;
   transform: translateY(-50%) translateX(-40px) scale(0.9);

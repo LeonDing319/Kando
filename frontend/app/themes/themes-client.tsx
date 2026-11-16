@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import ThemeGraphCard from '@/components/themes/ThemeGraphCard'
-import ThemesMarquee from '@/components/themes/ThemesMarquee'
+import ThemesMarquee, { THEMES_COLUMNS } from '@/components/themes/ThemesMarquee'
 import { preloadThemePhotos } from '@/components/themes/ThemeGraph3D'
 
 // 主题页的背景：飞行速度 1.7，光的起伏 0.044，地形基础高度 0，地面偏移 2.3
@@ -66,15 +66,20 @@ export default function ThemesClient({
 }) {
   const [activeTheme, setActiveTheme] = useState<Theme | null>(null)
 
-  // 每个主题这次刷新用哪几张当封面：进页面时洗一次牌，之后一直用这一组。
+  // 每张卡片这次刷新用哪几张当封面：进页面时洗一次牌，之后一直用这一组。
+  // 同一个主题会出现在好几列里，每一列各洗各的，所以屏幕上同一个主题的封面也不一样；
+  // 同一列里循环的两圈要一模一样，不然接缝处会突然换图，所以按「列 + 主题」记。
   // 放在页面打开后才洗，服务器先画出来的那一版不随机，避免两边对不上；卡片落下前是透明的，看不到换图
-  const [covers, setCovers] = useState<Record<number, string[]>>({})
+  const [covers, setCovers] = useState<Record<string, string[]>>({})
   useEffect(() => {
     if (!initialData) return
-    setCovers(Object.fromEntries(initialData.map((t) => [
-      t.id,
-      shuffle(t.materials.map((m) => m.preview_url).filter((u): u is string => !!u)),
-    ])))
+    const next: Record<string, string[]> = {}
+    for (let c = 0; c < THEMES_COLUMNS; c++) {
+      for (const t of initialData) {
+        next[`${c}-${t.id}`] = shuffle(t.materials.map((m) => m.preview_url).filter((u): u is string => !!u))
+      }
+    }
+    setCovers(next)
   }, [initialData])
 
   // 主题页专属的背景参数：进来时从当前状态慢慢过渡过去，离开时再慢慢变回默认
@@ -109,7 +114,7 @@ export default function ThemesClient({
       {initialData !== null && initialData.length > 0 && (
         <ThemesMarquee
           themes={initialData}
-          renderCard={(theme) => (
+          renderCard={(theme, column) => (
               <article
                 className="themes_card"
                 onClick={() => setActiveTheme(theme)}
@@ -121,7 +126,7 @@ export default function ThemesClient({
                 }}
               >
                 <CardImage
-                  previews={covers[theme.id]
+                  previews={covers[`${column}-${theme.id}`]
                     ?? theme.materials.map((m) => m.preview_url).filter((u): u is string => !!u)}
                 />
                 <div className="themes_card_meta">
