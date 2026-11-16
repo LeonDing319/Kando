@@ -314,12 +314,19 @@ export default function ThemeGraphCard({
           type="button"
           className="graphcard_close"
           onClick={handleClose}
-          aria-label="Close"
+          aria-label={selectedId ? 'Back' : 'Close'}
         >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <line x1="3" y1="3" x2="11" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            <line x1="11" y1="3" x2="3" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
+          {/* 打开了某个节点时显示回退箭头，点了收起详情回到图谱；否则是叉 */}
+          {selectedId ? (
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <polyline points="8.5,3 4.5,7 8.5,11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <line x1="3" y1="3" x2="11" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <line x1="11" y1="3" x2="3" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+          )}
         </button>
 
         <div className="graphcard_title">{themeName}</div>
