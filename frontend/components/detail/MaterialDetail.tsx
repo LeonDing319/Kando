@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { MediaItem } from '@/components/mindspace/infinite-canvas/types'
+import { DWELL_MS, track } from '@/lib/track'
 
 const ENTER_BG_PARAMS = { speed: 0, groundOffset: 5 }
 const TRANSITION_MS = 600
@@ -69,6 +70,13 @@ export default function MaterialDetail() {
       window.removeEventListener('kando-hand-back', onBack)
     }
   }, [material, handleClose])
+
+  // 在 Mindspace 里盯着一张图看够 5 秒，给它所在的主题记一次「停留」
+  useEffect(() => {
+    if (!material?.theme_id || material.id == null) return
+    const timer = setTimeout(() => track(material.theme_id!, 'dwell', material.id), DWELL_MS)
+    return () => clearTimeout(timer)
+  }, [material])
 
   if (!material) return null
 

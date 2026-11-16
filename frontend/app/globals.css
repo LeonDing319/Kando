@@ -698,6 +698,20 @@ a {
   gap: 8px;
 }
 
+/* Proactive 的标记：Agent 主动带回了新节点写 ✦ New，正在后台跑写 ✦ Thinking（会呼吸） */
+.themes_card_flag {
+  margin-right: auto;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--glass-gold);
+  text-shadow: 0 0 10px rgba(246, 196, 83, 0.6);
+}
+
+.themes_card_flag.running {
+  animation: agent_trace_blink 1.6s ease-in-out infinite;
+}
+
 /* 右下角：封面没露出来的还有几张，写成 +N，纯文字不加底色 */
 .themes_card_count {
   font-size: 13px;

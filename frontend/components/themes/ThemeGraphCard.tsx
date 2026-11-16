@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import ThemeGraph3D from './ThemeGraph3D'
 import AgentPanel, { TraceView, type AgentNode, type TraceStep } from './AgentPanel'
 import { playChime } from './chime'
+import { DWELL_MS, track } from '@/lib/track'
 
 type Material = {
   id: number | string
@@ -153,6 +154,23 @@ export default function ThemeGraphCard({
     if (!selectedId || !data) return null
     return data.nodes.find((n) => String(n.id) === selectedId) ?? null
   }, [selectedId, data])
+
+  // 上报用户动作，Proactive 用来算这个主题的热度：
+  // 进入主题记一次；点开 Agent 带回的节点记一次；盯着一张自己的图看够 5 秒记一次
+  useEffect(() => {
+    track(themeId, 'enter')
+  }, [themeId])
+  const selectedNodeId = selectedNode?.id
+  const selectedNodeType = selectedNode?.type
+  useEffect(() => {
+    if (selectedNodeId == null) return
+    if (selectedNodeType === 'agent_expansion') {
+      track(themeId, 'open_node', selectedNodeId)
+      return
+    }
+    const timer = setTimeout(() => track(themeId, 'dwell', selectedNodeId), DWELL_MS)
+    return () => clearTimeout(timer)
+  }, [themeId, selectedNodeId, selectedNodeType])
 
   useEffect(() => {
     if (selectedNode && lastResetIdRef.current !== String(selectedNode.id)) {

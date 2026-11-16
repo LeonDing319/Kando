@@ -7,6 +7,7 @@ export type MediaItem = {
   id?: number | string;
   title?: string;
   body?: string;
+  theme_id?: string;
 };
 
 export type InfiniteCanvasProps = {

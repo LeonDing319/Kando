@@ -88,6 +88,22 @@ export default function ThemesClient({
     return picked
   }
 
+  // Proactive 的状态：哪个主题正在后台跑，哪些主题有 Agent 主动带回、还没看过的新节点。每 5 秒问一次后端
+  const [proactive, setProactive] = useState<{ running: number | null; unseen: Record<string, number[]> }>({
+    running: null,
+    unseen: {},
+  })
+  useEffect(() => {
+    const load = () =>
+      fetch('http://127.0.0.1:8000/proactive/status')
+        .then((r) => r.json())
+        .then(setProactive)
+        .catch(() => {})
+    load()
+    const timer = setInterval(load, 5000)
+    return () => clearInterval(timer)
+  }, [])
+
   // 主题页专属的背景参数：进来时从当前状态慢慢过渡过去，离开时再慢慢变回默认
   useEffect(() => {
     const send = (target: object | 'reset') => {
@@ -134,7 +150,9 @@ export default function ThemesClient({
               <article
                 className="themes_card"
                 onClick={() => {
-                  setActiveNodeId(undefined)
+                  // 有没看过的新节点就直接打开它，看过以后标记自己消失
+                  const fresh = proactive.unseen[String(theme.id)]?.[0]
+                  setActiveNodeId(fresh == null ? undefined : String(fresh))
                   setActiveTheme(theme)
                 }}
                 style={{
@@ -147,6 +165,10 @@ export default function ThemesClient({
                 <CardImage previews={previews} />
                 <div className="themes_card_meta">
                   <div className="themes_card_title">{theme.name}</div>
+                  {proactive.running === theme.id && <div className="themes_card_flag running">✦ Thinking</div>}
+                  {proactive.running !== theme.id && proactive.unseen[String(theme.id)] && (
+                    <div className="themes_card_flag">✦ New</div>
+                  )}
                   {(() => {
                     // 这次封面没露出来的还有几张就写 +N
                     const hidden = theme.materials.filter((m) => m.preview_url).length - previews.length

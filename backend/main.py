@@ -88,6 +88,7 @@ def _to_preview(material: dict) -> dict:
         "id": material.get("id"),
         "url": url,
         "type": material.get("type"),
+        "theme_id": material.get("theme_id", ""),
         "preview_url": preview_url,
         "title": material.get("title", ""),
         "body": material.get("body", ""),

@@ -19,6 +19,7 @@ type BackendMaterial = {
   preview_url: string | null
   title: string
   body: string
+  theme_id?: string
 }
 
 type MediaOut = {
@@ -28,6 +29,7 @@ type MediaOut = {
   height: number
   title?: string
   body?: string
+  theme_id?: string
 }
 
 async function readDimensions(file: string): Promise<{ width: number; height: number } | null> {
@@ -66,6 +68,7 @@ export async function GET() {
       height: dim.height,
       title: m.title || '',
       body: m.body || '',
+      theme_id: m.theme_id || '',
     })
   }
 
