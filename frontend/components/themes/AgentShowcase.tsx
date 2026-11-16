@@ -7,6 +7,8 @@ import type { Theme } from '@/app/themes/themes-client'
 const BACKEND_URL = 'http://127.0.0.1:8000'
 // 推理步骤往下走的速度，每秒多少像素
 const PX_PER_SEC = 15.4
+// 标题和交付块全部显现完的时刻（秒）：等 2 秒加 3.5 秒渐显
+const INTRO_DONE_S = 5.5
 
 // Agent 页正中间的展示区：上面一行大字 KANDO AGENT，
 // 下面是 Agent 最近一次带回节点的推理轨迹。
@@ -127,6 +129,11 @@ export default function AgentShowcase({
   // 滚动速度固定：量出一份步骤有多高，按每秒 PX_PER_SEC 像素算出滚完一圈要几秒
   const copyRef = useRef<HTMLDivElement>(null)
   const [loopSeconds, setLoopSeconds] = useState(0)
+
+  // 进页面的出场顺序：标题和交付块等 2 秒、再用 3.5 秒一起显现；全部显现完（第 5.5 秒）
+  // 轨迹才开始从交付块底下一条条冒出来往下走。记下进页面的时刻，量好高度后按剩下的时间排开始
+  const mountedAtRef = useRef(performance.now())
+  const introDelay = Math.max(0, INTRO_DONE_S - (performance.now() - mountedAtRef.current) / 1000)
   useEffect(() => {
     const el = copyRef.current
     if (!el) return
@@ -185,7 +192,16 @@ export default function AgentShowcase({
               {/* 同一份步骤排两遍，整列往下走一份的高度后瞬间回到开头，看起来就是无缝循环 */}
               <div
                 className="agent_showcase_loop_track"
-                style={{ animationDuration: `${loopSeconds}s` }}
+                style={
+                  loopSeconds > 0
+                    ? {
+                        // 先走一段「入场」：整列从全藏在上面，走到第一份刚好填满；之后接上无缝循环
+                        animation:
+                          `agent_showcase_intro ${loopSeconds}s linear ${introDelay}s 1 both, ` +
+                          `agent_showcase_scroll ${loopSeconds}s linear ${introDelay + loopSeconds}s infinite`,
+                      }
+                    : { transform: 'translateY(-100%)' }
+                }
               >
                 <div ref={copyRef} className="agent_showcase_loop_copy">
                   <TraceView steps={rest} />

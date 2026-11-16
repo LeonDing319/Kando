@@ -1369,10 +1369,16 @@ a {
   mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 30%, transparent 100%);
 }
 
-.agent_showcase_loop_track {
-  animation-name: agent_showcase_scroll;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
+/* 滚动节奏写在组件里：先入场，再无缝循环 */
+
+/* 入场：从整列藏在滚动区上方，走到第一份刚好填满，步骤一条条从交付块底下冒出来 */
+@keyframes agent_showcase_intro {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(-50%);
+  }
 }
 
 /* 两份之间的间距算进每一份里，接缝处和其他步骤间距一样 */
@@ -1625,4 +1631,18 @@ a {
 .agent_showcase_complete:focus-visible .agent_showcase_glass {
   animation: none;
   opacity: 1;
+}
+
+/* 交付块的文字和标题同一节奏出现：等 2 秒，再 3.5 秒渐显。
+   不给整块加透明动画：整块变透明会让背后的磨砂失效，所以只给文字加 */
+.agent_showcase_head,
+.agent_showcase_body {
+  opacity: 0;
+  animation: agent_showcase_title_in 3.5s ease-in-out 2s forwards;
+}
+
+/* 四个角和磨砂也从第 2 秒才开始闪 */
+.agent_showcase_corner,
+.agent_showcase_glass {
+  animation-delay: 2s;
 }
