@@ -109,6 +109,14 @@ export default function Sidebar() {
     setHandEnabled(next)
     window.dispatchEvent(new CustomEvent('kando-hand-toggle', { detail: { enabled: next } }))
   }
+  // 手势只在 Mindspace 有：别的页面不显示 Hand on 按钮；开着手势离开 Mindspace 时自动关掉，摄像头也一起关
+  const handAllowed = pathname === '/'
+  useEffect(() => {
+    if (!handAllowed && handEnabled) {
+      // 发出「关掉手势」：手势那边关摄像头，上面的监听也会把按钮状态改成关
+      window.dispatchEvent(new CustomEvent('kando-hand-toggle', { detail: { enabled: false } }))
+    }
+  }, [handAllowed, handEnabled])
 
   const [phaseTwoStarted, setPhaseTwoStarted] = useState(() => !isOnboardingActive())
   useEffect(() => {
@@ -147,6 +155,7 @@ export default function Sidebar() {
           </Link>
         )
       })}
+      {handAllowed && (
       <button
         type="button"
         className="sidebar-item"
@@ -158,6 +167,7 @@ export default function Sidebar() {
         </span>
         <span className="sidebar-item-label">{handEnabled ? 'Hand off' : 'Hand on'}</span>
       </button>
+      )}
       <div className="sidebar-divider" />
       <button
         type="button"
