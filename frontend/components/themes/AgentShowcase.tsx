@@ -153,6 +153,15 @@ export default function AgentShowcase({
                 if ((e.key === 'Enter' || e.key === ' ') && target) onOpen(target.theme, target.nodeId)
               }}
             >
+              {/* 背后一层磨砂玻璃：范围和四个角一样大，没有边线，四边柔和地淡掉。
+                  模糊写在行内：写在 class 里背景太淡时浏览器会省掉不画 */}
+              <span
+                className="agent_showcase_glass"
+                style={{
+                  backdropFilter: 'blur(18px) saturate(110%)',
+                  WebkitBackdropFilter: 'blur(18px) saturate(110%)',
+                }}
+              />
               <span className="agent_showcase_corner tl" />
               <span className="agent_showcase_corner tr" />
               <span className="agent_showcase_corner bl" />

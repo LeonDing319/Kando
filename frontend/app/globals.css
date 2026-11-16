@@ -1443,6 +1443,8 @@ a {
   pointer-events: auto;
   cursor: pointer;
   outline: none;
+  /* 自成一层，让背后的磨砂玻璃垫在文字下面 */
+  isolation: isolate;
 }
 
 /* 四个断开的白色圆角：平时藏着，鼠标放上去淡入。
@@ -1579,4 +1581,26 @@ a {
 
 .agent_showcase_quote {
   font-style: italic;
+}
+
+/* 交付块背后的磨砂玻璃：和四个角同样大小，不画边线，
+   四边各留一段渐隐，看不出硬边界；底色带一点点从上到下的白色渐变 */
+.agent_showcase_glass {
+  position: absolute;
+  top: -12px;
+  bottom: -12px;
+  left: -16px;
+  right: -16px;
+  border-radius: 12px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06));
+  pointer-events: none;
+  z-index: -1;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-composite: intersect;
 }
