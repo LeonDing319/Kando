@@ -1112,6 +1112,31 @@ a {
   color: rgba(255, 255, 255, 0.35);
 }
 
+/* 折起来的行：「… +3 lines」，点一下展开 */
+.agent_trace_more {
+  display: block;
+  margin-left: 34px;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+}
+
+.agent_trace_more:hover {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* Think 的话太长只显示两行，点一下看全 */
+.agent_trace_clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  cursor: pointer;
+}
+
 /* 节点详情里折叠的推理轨迹 */
 .graphcard_detail_trace {
   margin-top: 8px;
@@ -1290,4 +1315,42 @@ a {
   line-height: 1.75;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Agent 页正中间：大字标题加最近一轮推理轨迹 */
+.agent_showcase {
+  position: fixed;
+  left: 50%;
+  top: 48vh;
+  transform: translateX(-50%);
+  width: max(23vw, 420px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.4vh;
+  pointer-events: none;
+}
+
+.agent_showcase_title {
+  font-family: var(--font-blue-sky), sans-serif;
+  font-size: 2.7vw;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.95);
+  white-space: nowrap;
+}
+
+/* 轨迹区：固定高度，超出的藏掉；最上面最实，往下渐渐淡没 */
+.agent_showcase_trace {
+  width: 100%;
+  height: 30vh;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 22%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 22%, transparent 100%);
+}
+
+.agent_showcase_trace .agent_trace {
+  font-size: 13.5px;
 }

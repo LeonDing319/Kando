@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ThemeGraphCard from '@/components/themes/ThemeGraphCard'
 import ThemesMarquee from '@/components/themes/ThemesMarquee'
+import AgentShowcase from '@/components/themes/AgentShowcase'
 import { preloadThemePhotos } from '@/components/themes/ThemeGraph3D'
 
 // 主题页的背景：飞行速度 1.7，光的起伏 0.044，地形基础高度 0，地面偏移 2.3
@@ -65,6 +66,8 @@ export default function ThemesClient({
   initialData: Theme[] | null
 }) {
   const [activeTheme, setActiveTheme] = useState<Theme | null>(null)
+  // 每关一次主题卡片加 1，让中间的轨迹重新拿最新一轮
+  const [showcaseKey, setShowcaseKey] = useState(0)
 
   // 卡片封面每次从顶上重新落下来都换一组：随机挑 4 张或 6 张，顺序也打乱，谁当大图也随机。
   // 每一次出现记一个编号（列、第几张、第几圈），同一个编号第一次用到时抽一组，之后一直用这组，
@@ -105,6 +108,8 @@ export default function ThemesClient({
 
   return (
     <main className="themes_root">
+      <AgentShowcase refreshKey={showcaseKey} />
+
       {initialData === null && (
         <div className="themes_status">Failed to load. Make sure backend is running on :8000.</div>
       )}
@@ -149,7 +154,10 @@ export default function ThemesClient({
           themeId={activeTheme.id}
           themeName={activeTheme.name}
           themeCreatedAt={activeTheme.created_at}
-          onClose={() => setActiveTheme(null)}
+          onClose={() => {
+            setActiveTheme(null)
+            setShowcaseKey((k) => k + 1)
+          }}
         />
       )}
     </main>
