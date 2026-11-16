@@ -29,15 +29,8 @@ export type Theme = {
 // 1 张：整张；2 张：并排；3 张：左边一张大的，右边上下两张；4 张：四宫格；
 // 5 张：左边一张大的，右边四宫格；6 张：一张大图占左上角，另外 5 张排在它右边和下面
 // 用户收藏的图和 Agent 带回的图都算
-// 主题设了封面图（cover_id）就把那张排第一，放在左上角大图的位置
-function CardImage({ materials, coverId }: { materials: Material[]; coverId: number | null }) {
-  const ordered = coverId == null
-    ? materials
-    : [...materials.filter((m) => m.id === coverId), ...materials.filter((m) => m.id !== coverId)]
-  const previews = ordered
-    .map((m) => m.preview_url)
-    .filter((u): u is string => !!u)
-
+// 放哪几张、谁当大图由外面传进来：每次刷新随机挑一遍，停留期间不变
+function CardImage({ previews }: { previews: string[] }) {
   if (previews.length === 0) {
     return <div className="themes_card_image themes_card_image_empty" />
   }
@@ -56,12 +49,33 @@ function CardImage({ materials, coverId }: { materials: Material[]; coverId: num
   )
 }
 
+// 把一组图随机打乱（洗牌），用来给每个主题挑这次刷新的封面
+function shuffle<T>(items: T[]): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
 export default function ThemesClient({
   initialData,
 }: {
   initialData: Theme[] | null
 }) {
   const [activeTheme, setActiveTheme] = useState<Theme | null>(null)
+
+  // 每个主题这次刷新用哪几张当封面：进页面时洗一次牌，之后一直用这一组。
+  // 放在页面打开后才洗，服务器先画出来的那一版不随机，避免两边对不上；卡片落下前是透明的，看不到换图
+  const [covers, setCovers] = useState<Record<number, string[]>>({})
+  useEffect(() => {
+    if (!initialData) return
+    setCovers(Object.fromEntries(initialData.map((t) => [
+      t.id,
+      shuffle(t.materials.map((m) => m.preview_url).filter((u): u is string => !!u)),
+    ])))
+  }, [initialData])
 
   // 主题页专属的背景参数：进来时从当前状态慢慢过渡过去，离开时再慢慢变回默认
   useEffect(() => {
@@ -106,7 +120,10 @@ export default function ThemesClient({
                   WebkitBackdropFilter: 'blur(15px) saturate(100%)',
                 }}
               >
-                <CardImage materials={theme.materials} coverId={theme.cover_id} />
+                <CardImage
+                  previews={covers[theme.id]
+                    ?? theme.materials.map((m) => m.preview_url).filter((u): u is string => !!u)}
+                />
                 <div className="themes_card_meta">
                   <div className="themes_card_title">{theme.name}</div>
                   {(() => {
