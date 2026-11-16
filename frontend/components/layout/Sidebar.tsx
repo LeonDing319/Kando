@@ -155,11 +155,14 @@ export default function Sidebar() {
           </Link>
         )
       })}
-      {handAllowed && (
+      {/* Hand on 只在 Mindspace 显示。不直接删掉：放在一个能伸缩的格子里，
+          切页面时格子带弹性地慢慢收起或撑开，侧边栏跟着平滑变高变矮，不会一下跳 */}
+      <div className={`sidebar-hand-slot${handAllowed ? ' open' : ''}`} aria-hidden={!handAllowed}>
       <button
         type="button"
         className="sidebar-item"
         onClick={toggleHand}
+        tabIndex={handAllowed ? 0 : -1}
         aria-label={handEnabled ? 'Disable hand tracking' : 'Enable hand tracking'}
       >
         <span className="sidebar-item-icon">
@@ -167,7 +170,7 @@ export default function Sidebar() {
         </span>
         <span className="sidebar-item-label">{handEnabled ? 'Hand off' : 'Hand on'}</span>
       </button>
-      )}
+      </div>
       <div className="sidebar-divider" />
       <button
         type="button"

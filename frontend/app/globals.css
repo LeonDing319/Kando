@@ -122,6 +122,24 @@ a {
   font-family: inherit;
 }
 
+/* Hand on 的伸缩格子：撑开时就是一个按钮的高度（44），收起时 0。
+   高度用带回弹的缓动，0.8 秒，撑开时会稍微冲过头再弹回来；文字同时淡入淡出 */
+.sidebar-hand-slot {
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    height 0.8s cubic-bezier(0.34, 1.45, 0.64, 1),
+    opacity 0.45s ease;
+}
+
+.sidebar-hand-slot.open {
+  height: 44px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .sidebar-item:hover {
   background: var(--glass-hover-bg);
   color: var(--glass-text-bright);
@@ -788,8 +806,9 @@ a {
   position: absolute;
   top: 18px;
   right: 18px;
-  width: 28px;
-  height: 28px;
+  /* 和右下角金色 Run Agent 按钮一样高（39），圆的大小对得上 */
+  width: 39px;
+  height: 39px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid var(--glass-border);
@@ -809,12 +828,16 @@ a {
 
 .graphcard_inspire {
   position: absolute;
-  bottom: 22px;
+  bottom: 23px;
   z-index: 5;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 10px 20px;
+  /* 大小和位置跟面板里的金色 Run Agent 按钮完全一样：同宽同高、同样离右边和底边的距离，
+     打开面板时金色按钮正好出现在它原来的位置 */
+  width: 136px;
+  padding: 11px 22px;
   border: none;
   border-radius: 999px;
   /* 和侧边栏同一套 Liquid Glass：近乎透明的底、22px 模糊、四边内描边加底部内发光 */
@@ -826,9 +849,10 @@ a {
     inset -1.3px 0 0 rgba(255, 255, 255, 0.24),
     inset 0 -12px 28px -10px rgba(255, 255, 255, 0.5);
   color: rgba(255, 255, 255, 0.92);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.04em;
+  font-family: inherit;
   cursor: pointer;
   transition: right 0.32s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s, transform 0.18s;
 }
@@ -903,6 +927,9 @@ a {
   color: #1a1500;
   border: none;
   padding: 11px 22px;
+  /* 固定宽度：和水晶球区域的透明 Agent 按钮一样大，跑起来文字变成 Running… 也不变宽 */
+  width: 136px;
+  justify-content: center;
   border-radius: 999px;
   cursor: pointer;
   font-size: 14px;

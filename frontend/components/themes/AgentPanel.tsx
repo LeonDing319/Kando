@@ -165,6 +165,7 @@ export default function AgentPanel({
   error,
   onRun,
   onSelect,
+  themeName,
 }: {
   nodes: AgentNode[]
   running: boolean
@@ -172,6 +173,8 @@ export default function AgentPanel({
   error: string | null
   onRun: () => void
   onSelect: (id: string) => void
+  // 当前主题的名字，标题写成 Kando Agent – Films
+  themeName: string
 }) {
   // 轨迹每多一步或多一行，就滚到最底下，让最新的一步一直露在眼前。
   // 跑完 History 多一张卡片，轨迹区会变矮，也要再滚一次
@@ -185,7 +188,7 @@ export default function AgentPanel({
     <div className="agent_panel">
       {/* 上半部分固定不动：标题和 History 卡片。卡片多了在自己的区域里滚 */}
       <div className="agent_panel_top">
-        <div className="agent_panel_title">Kando Agent</div>
+        <div className="agent_panel_title">Kando Agent – {themeName}</div>
         <section className="agent_section agent_history">
           <div className="agent_section_label">History · {nodes.length}</div>
           {nodes.length === 0 ? (

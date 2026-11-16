@@ -339,11 +339,11 @@ export default function ThemeGraphCard({
         >
           {/* 打开了某个节点时显示回退箭头，点了收起详情回到图谱；否则是叉 */}
           {selectedId ? (
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <svg width="18" height="18" viewBox="0 0 14 14" fill="none">
               <polyline points="8.5,3 4.5,7 8.5,11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           ) : (
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <svg width="18" height="18" viewBox="0 0 14 14" fill="none">
               <line x1="3" y1="3" x2="11" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               <line x1="11" y1="3" x2="3" y2="11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
@@ -568,6 +568,7 @@ export default function ThemeGraphCard({
                 error={agentError}
                 onRun={runAgent}
                 onSelect={(id) => setSelectedId(id)}
+                themeName={themeName}
               />
             )}
           </aside>
@@ -581,7 +582,7 @@ export default function ThemeGraphCard({
           className="graphcard_inspire"
           onClick={handleAgentButton}
           style={{
-            right: panelOpen ? panelWidth + 24 : 24,
+            right: panelOpen ? panelWidth + 28 : 28,
             backdropFilter: 'blur(22px) saturate(100%)',
             WebkitBackdropFilter: 'blur(22px) saturate(100%)',
           }}
