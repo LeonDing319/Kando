@@ -11,6 +11,14 @@ const PX_PER_SEC = 15.4
 // 下面是 Agent 最近一次带回节点的推理轨迹。
 // 最上面固定放「完成了什么」，下面的推理步骤按顺序一条条从顶上冒出来往下走，越往下越淡，像慢慢隐进背景里。
 
+// 英文格式的完成时间，例如 Nov 16, 2026 · 4:52 PM
+function formatTime(ts: number): string {
+  const d = new Date(ts * 1000)
+  const date = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  return `${date} · ${time}`
+}
+
 type Material = {
   id: number | string
   type: string | null
@@ -20,6 +28,7 @@ type Material = {
 
 export default function AgentShowcase({ refreshKey }: { refreshKey: number }) {
   const [steps, setSteps] = useState<TraceStep[] | null>(null)
+  const [finishedAt, setFinishedAt] = useState<number | null>(null)
 
   // 拿全部素材，挑出 Agent 带回、带轨迹、时间最新的那一个。
   // refreshKey 变了就重新拿一次：关掉主题卡片时可能刚跑完一轮
@@ -31,7 +40,9 @@ export default function AgentShowcase({ refreshKey }: { refreshKey: number }) {
         const latest = all
           .filter((m) => m.type === 'agent_expansion' && m.trace && m.trace.length > 0)
           .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))[0]
-        if (!cancelled) setSteps(latest?.trace ?? null)
+        if (cancelled) return
+        setSteps(latest?.trace ?? null)
+        setFinishedAt(latest?.created_at ?? null)
       })
       .catch(() => {})
     return () => {
@@ -62,7 +73,13 @@ export default function AgentShowcase({ refreshKey }: { refreshKey: number }) {
       <div className="agent_showcase_title">Kando Agent</div>
       {steps && (
         <div className="agent_showcase_trace">
-          {complete.length > 0 && <TraceView steps={complete} />}
+          {complete.length > 0 && (
+            // Complete 那一行最右边写上这一轮完成的时间
+            <div className="agent_showcase_complete">
+              <TraceView steps={complete} />
+              {finishedAt && <span className="agent_showcase_time">{formatTime(finishedAt)}</span>}
+            </div>
+          )}
           {rest.length > 0 && (
             <div className="agent_showcase_loop">
               {/* 同一份步骤排两遍，整列往下走一份的高度后瞬间回到开头，看起来就是无缝循环 */}

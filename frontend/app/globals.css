@@ -1437,3 +1437,19 @@ a {
     background-position: 0% 0;
   }
 }
+
+/* Complete 那一行右边的完成时间：和 Complete 同一行、贴右边 */
+.agent_showcase_complete {
+  position: relative;
+}
+
+.agent_showcase_time {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12px;
+  line-height: calc(13.5px * 1.55);
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+}
