@@ -69,7 +69,7 @@ export default function ThemesClient({
   // 每关一次主题卡片加 1，让中间的轨迹重新拿最新一轮
   const [showcaseKey, setShowcaseKey] = useState(0)
 
-  // 卡片封面每次从顶上重新落下来都换一组：随机挑 4 张或 6 张，顺序也打乱，谁当大图也随机。
+  // 卡片封面每次从顶上重新落下来都换一组：图够 6 张就放满 6 张，不够就全放（不会明明有更多图却只放 4 张），挑哪几张、顺序、谁当大图都随机。
   // 每一次出现记一个编号（列、第几张、第几圈），同一个编号第一次用到时抽一组，之后一直用这组，
   // 这样卡片在屏幕上停留期间不会乱跳，只有绕回顶上重新出现时才换。
   // 页面打开前（服务器先画的那一版）不抽，按原顺序放前几张，避免两边对不上；卡片落下前是透明的，看不到换图
@@ -81,8 +81,7 @@ export default function ThemesClient({
     if (!mounted) return all.slice(0, 6)
     const cached = coversRef.current.get(slot)
     if (cached) return cached
-    const count = all.length < 6 ? Math.min(all.length, 4) : (Math.random() < 0.5 ? 4 : 6)
-    const picked = shuffle(all).slice(0, count)
+    const picked = shuffle(all).slice(0, 6)
     coversRef.current.set(slot, picked)
     return picked
   }
