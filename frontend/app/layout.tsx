@@ -8,7 +8,6 @@ import MindspaceLayer from '@/components/mindspace/MindspaceLayer'
 import BackgroundGui from '@/components/mindspace/BackgroundGui'
 import HandTracker from '@/components/gesture/HandTracker'
 import FluidFeedback from '@/components/gesture/FluidFeedback'
-import EdgeRim from '@/components/gesture/EdgeRim'
 import MaterialDetail from '@/components/detail/MaterialDetail'
 import OnboardingChoreographer from '@/components/mindspace/OnboardingChoreographer'
 
@@ -47,7 +46,6 @@ export default function RootLayout({
         <BackgroundGui />
         <HandTracker />
         <FluidFeedback />
-        <EdgeRim />
         <MaterialDetail />
         {children}
       </body>

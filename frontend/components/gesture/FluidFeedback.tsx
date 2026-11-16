@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { HandLandmarkerResult } from '@mediapipe/tasks-vision'
+import { usePathname } from 'next/navigation'
 
 // Stable-fluid feedback overlay shown while Hand on is active.
 // Fluid math based on "WebGL-Fluid-Simulation" by Pavel DoGreat,
@@ -279,7 +280,8 @@ const reticleStyle: CSSProperties = {
   position: 'fixed',
   left: 0,
   top: 0,
-  zIndex: 26,
+  // 光标圈永远在最上面一层：打开的主题卡片、详情页都盖不住它
+  zIndex: 2000,
   pointerEvents: 'none',
   opacity: 0,
   transition: 'opacity 150ms ease',
@@ -324,6 +326,9 @@ const countStyle: CSSProperties = {
 export default function FluidFeedback() {
   // Active only when Hand on AND the fist gesture has switched to fluid mode.
   const [active, setActive] = useState(false)
+  // Agent 页只要光标圈，不要水波涟漪
+  const pathname = usePathname()
+  const rippleOn = active && pathname !== '/themes'
   const overlayRef = useRef<HTMLDivElement>(null)
   const [count, setCount] = useState(0)
   useEffect(() => {
@@ -388,7 +393,7 @@ export default function FluidFeedback() {
   }, [active])
 
   useEffect(() => {
-    if (!active) return
+    if (!rippleOn) return
     let cancelled = false
     let vfx: { destroy: () => void } | null = null
 
@@ -452,13 +457,13 @@ export default function FluidFeedback() {
       window.removeEventListener('kando-hand', onHand)
       if (vfx) vfx.destroy()
     }
-  }, [active])
+  }, [rippleOn])
 
   if (!active) return null
 
   return (
     <>
-      <div ref={overlayRef} style={overlayStyle} aria-hidden />
+      {rippleOn && <div ref={overlayRef} style={overlayStyle} aria-hidden />}
       <div ref={reticleRef} style={reticleStyle} aria-hidden>
         <div ref={ringRef} style={ringStyle} />
         {count > 0 ? <div style={countStyle}>{count}</div> : <div style={dotStyle} />}
