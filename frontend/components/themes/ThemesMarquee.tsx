@@ -16,7 +16,9 @@ const ARC_EDGE = 0.12
 const FADE = 64           // 弧线内侧这么多像素里，卡片从实到完全透明（56 加大 15%）
 const SPEED_MIN = 18.5    // 每秒往下流动的像素数，每列在这个范围里取一个（14 到 22 起，先后两次各加快 15%）
 const SPEED_MAX = 29.1
-const INTRO_MS = 3000     // 刚进页面时，卡片在原位正常流动，用这么久从完全透明慢慢显现
+// 刚进页面时卡片在原位正常流动，和中间 KANDO AGENT 标题同一节奏显现：先等 2 秒，再用 3.5 秒从完全透明到完全显现
+const INTRO_DELAY_MS = 2000
+const INTRO_MS = 3500
 
 // 固定种子的随机数：服务端和浏览器算出来的打乱顺序一样，页面不会闪
 function seeded(seed: number) {
@@ -109,10 +111,10 @@ export default function ThemesMarquee<T extends { id: number }>({
         // 轨道里放了两圈卡片，整体往下挪：位置在 -loop 到 0 之间循环，看起来就是无限往下流
         const base = s.offset - loop
 
-        // 刚进页面：卡片就在原位正常流动，3 秒内从完全透明慢慢显现。
+        // 刚进页面：卡片就在原位正常流动，等 2 秒后用 3.5 秒从完全透明慢慢显现。
         // 不能给整列调透明度：整列变透明时卡片的磨砂会失效，满了的那一刻突然冒出来。
         // 所以把透明度写进每张卡片自己的遮罩里（遮罩的实色部分从全透明慢慢变成全实）
-        const p = Math.min(1, Math.max(0, (now - enteredAt) / INTRO_MS))
+        const p = Math.min(1, Math.max(0, (now - enteredAt - INTRO_DELAY_MS) / INTRO_MS))
         const alpha = (1 - Math.cos(Math.PI * p)) / 2
         track.style.opacity = '1'
         const y = base

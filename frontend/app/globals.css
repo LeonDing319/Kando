@@ -1369,16 +1369,10 @@ a {
   mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 30%, transparent 100%);
 }
 
-/* 滚动节奏写在组件里：先入场，再无缝循环 */
-
-/* 入场：从整列藏在滚动区上方，走到第一份刚好填满，步骤一条条从交付块底下冒出来 */
-@keyframes agent_showcase_intro {
-  from {
-    transform: translateY(-100%);
-  }
-  to {
-    transform: translateY(-50%);
-  }
+/* 滚动位置由组件每帧计算；代码接管前先整列藏在上面 */
+.agent_showcase_loop_track {
+  transform: translateY(-100%);
+  will-change: transform;
 }
 
 /* 两份之间的间距算进每一份里，接缝处和其他步骤间距一样 */
@@ -1387,14 +1381,6 @@ a {
 }
 
 /* 从往上提一份的位置慢慢落回原位：内容整体往下走 */
-@keyframes agent_showcase_scroll {
-  from {
-    transform: translateY(-50%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
 
 /* Agent 页中间的完成星星：更大、更亮更黄，一闪一闪 */
 .agent_showcase .agent_trace_star {

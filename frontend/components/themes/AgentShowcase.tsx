@@ -9,6 +9,8 @@ const BACKEND_URL = 'http://127.0.0.1:8000'
 const PX_PER_SEC = 15.4
 // 标题和交付块全部显现完的时刻（秒）：等 2 秒加 3.5 秒渐显
 const INTRO_DONE_S = 5.5
+const FILL_S = 3     // 开始滚后几秒内把滚动区填满
+const DECAY_S = 1.2  // 快出来的那截速度衰减的快慢：越小降速越快
 
 // Agent 页正中间的展示区：上面一行大字 KANDO AGENT，
 // 下面是 Agent 最近一次带回节点的推理轨迹。
@@ -126,22 +128,41 @@ export default function AgentShowcase({
   // 步骤整列往下走，新的从顶上进来：所以倒过来排，第 1 步在最下面最先进场，之后第 2、3 步依次从顶上冒出来
   const rest = steps ? steps.filter((s) => s.status !== 'complete').reverse() : []
 
-  // 滚动速度固定：量出一份步骤有多高，按每秒 PX_PER_SEC 像素算出滚完一圈要几秒
+  // 轨迹的滚动由代码一帧一帧算位置：
+  // 第 5.5 秒（标题和交付块全部显现完）开始，先快速往下滚，3 秒内把滚动区填满，
+  // 速度再慢慢降下来，平滑地接上平时的速度 PX_PER_SEC，之后一直这样无缝循环
+  const loopRef = useRef<HTMLDivElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
   const copyRef = useRef<HTMLDivElement>(null)
-  const [loopSeconds, setLoopSeconds] = useState(0)
-
-  // 进页面的出场顺序：标题和交付块等 2 秒、再用 3.5 秒一起显现；全部显现完（第 5.5 秒）
-  // 轨迹才开始从交付块底下一条条冒出来往下走。记下进页面的时刻，量好高度后按剩下的时间排开始
-  const mountedAtRef = useRef(performance.now())
-  const introDelay = Math.max(0, INTRO_DONE_S - (performance.now() - mountedAtRef.current) / 1000)
+  // 进页面的时刻：挂上页面时记一次
+  const mountedAtRef = useRef(0)
   useEffect(() => {
-    const el = copyRef.current
-    if (!el) return
-    const measure = () => setLoopSeconds(el.offsetHeight / PX_PER_SEC)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
+    mountedAtRef.current = performance.now()
+  }, [])
+  useEffect(() => {
+    let frame = 0
+    const tick = (now: number) => {
+      const track = trackRef.current
+      const copy = copyRef.current
+      const loop = loopRef.current
+      if (track && copy && loop) {
+        const H = copy.offsetHeight                       // 一份步骤的高度
+        const A = Math.min(loop.clientHeight, H)          // 3 秒内要滚出来的距离：填满滚动区
+        const t = Math.max(0, (now - mountedAtRef.current) / 1000 - INTRO_DONE_S)
+        // 速度 = 平时速度 + 多出来的一截，多出来的那截随时间慢慢衰减（衰减快慢由 DECAY_S 定）。
+        // 起始速度 V 反算出来：保证前 FILL_S 秒正好走完 A
+        const v0 = PX_PER_SEC
+        const k = DECAY_S * (1 - Math.exp(-FILL_S / DECAY_S))
+        const extra = Math.max(0, (A - v0 * FILL_S) / k)
+        const p = v0 * t + extra * DECAY_S * (1 - Math.exp(-t / DECAY_S))  // 已经往下走了多少
+        // 轨道里排了两份：开始时两份都藏在上面（-2H），走完第一份后在 -H 到 0 之间循环
+        const y = p < H ? -2 * H + p : -H + ((p - H) % H)
+        track.style.transform = `translate3d(0, ${y}px, 0)`
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
   }, [steps])
 
   return (
@@ -188,21 +209,9 @@ export default function AgentShowcase({
             </div>
           )}
           {rest.length > 0 && (
-            <div className="agent_showcase_loop">
-              {/* 同一份步骤排两遍，整列往下走一份的高度后瞬间回到开头，看起来就是无缝循环 */}
-              <div
-                className="agent_showcase_loop_track"
-                style={
-                  loopSeconds > 0
-                    ? {
-                        // 先走一段「入场」：整列从全藏在上面，走到第一份刚好填满；之后接上无缝循环
-                        animation:
-                          `agent_showcase_intro ${loopSeconds}s linear ${introDelay}s 1 both, ` +
-                          `agent_showcase_scroll ${loopSeconds}s linear ${introDelay + loopSeconds}s infinite`,
-                      }
-                    : { transform: 'translateY(-100%)' }
-                }
-              >
+            <div className="agent_showcase_loop" ref={loopRef}>
+              {/* 同一份步骤排两遍，整列往下走一份的高度后跳回开头，看起来就是无缝循环 */}
+              <div className="agent_showcase_loop_track" ref={trackRef}>
                 <div ref={copyRef} className="agent_showcase_loop_copy">
                   <TraceView steps={rest} />
                 </div>
