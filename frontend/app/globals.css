@@ -1387,25 +1387,28 @@ a {
   }
 }
 
-/* Agent 页中间的完成星星：更亮更黄，一闪一闪 */
+/* Agent 页中间的完成星星：更大、更亮更黄，一闪一闪 */
 .agent_showcase .agent_trace_star {
-  color: #ffd000;
+  flex: 0 0 14px;
+  font-size: 18px;
+  color: #ffe14d;
   animation: agent_showcase_twinkle 1.6s ease-in-out infinite;
 }
 
 @keyframes agent_showcase_twinkle {
   0%, 100% {
-    opacity: 0.45;
+    opacity: 0.55;
     transform: scale(0.85);
-    text-shadow: 0 0 4px rgba(255, 208, 0, 0.5);
+    text-shadow: 0 0 6px rgba(255, 214, 0, 0.6);
   }
   50% {
     opacity: 1;
-    transform: scale(1.15);
+    transform: scale(1.25);
     text-shadow:
-      0 0 8px rgba(255, 220, 60, 1),
-      0 0 18px rgba(255, 208, 0, 0.8),
-      0 0 32px rgba(255, 208, 0, 0.45);
+      0 0 4px rgba(255, 255, 230, 1),
+      0 0 10px rgba(255, 235, 80, 1),
+      0 0 22px rgba(255, 214, 0, 1),
+      0 0 40px rgba(255, 200, 0, 0.7);
   }
 }
 
