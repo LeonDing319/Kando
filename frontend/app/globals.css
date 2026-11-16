@@ -1494,9 +1494,30 @@ a {
   transform: translate(-4px, -4px);
 }
 
-/* 鼠标放上去：四个角淡入，同时从里往外轻轻撑开到位 */
+/* 平时：四个角自己闪两下，再藏两三秒，一直循环，提示这块可以点 */
+.agent_showcase_corner {
+  animation: agent_showcase_corner_blink 3.6s ease-in-out infinite;
+}
+
+@keyframes agent_showcase_corner_blink {
+  0%, 30%, 100% {
+    opacity: 0;
+  }
+  7% {
+    opacity: 0.9;
+  }
+  13% {
+    opacity: 0.15;
+  }
+  20% {
+    opacity: 0.9;
+  }
+}
+
+/* 鼠标放上去：停掉闪烁，四个角常亮，同时从里往外轻轻撑开到位 */
 .agent_showcase_complete:hover .agent_showcase_corner,
 .agent_showcase_complete:focus-visible .agent_showcase_corner {
+  animation: none;
   opacity: 1;
   transform: translate(0, 0);
 }
