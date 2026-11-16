@@ -431,7 +431,8 @@ export default function HandTracker() {
     if (!enabled) return
     const sidebar = document.querySelector<HTMLElement>('.sidebar')
     if (!sidebar) return
-    const measure = () => setPanelHeight(sidebar.offsetHeight)
+    // 量屏幕上实际显示的高度：侧边栏整体放大了 10%，要算上放大后的大小
+    const measure = () => setPanelHeight(sidebar.getBoundingClientRect().height)
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(sidebar)

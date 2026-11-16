@@ -47,7 +47,9 @@ a {
   position: fixed;
   left: 24px;
   top: 50%;
-  transform: translateY(-50%);
+  /* 整体放大 10%：以左边正中为基准放大，左边离屏幕边的距离和竖直居中都不变 */
+  transform: translateY(-50%) scale(1.1);
+  transform-origin: left center;
   width: 156px;
   padding: 8px 0;
   border-radius: 25px;
@@ -94,7 +96,7 @@ a {
 
 .sidebar.hidden {
   opacity: 0;
-  transform: translateY(-50%) translateX(-40px) scale(0.9);
+  transform: translateY(-50%) translateX(-40px) scale(0.99);
   pointer-events: none;
 }
 
