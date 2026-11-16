@@ -1386,3 +1386,51 @@ a {
     transform: translateY(0);
   }
 }
+
+/* Agent 页中间的完成星星：更亮更黄，一闪一闪 */
+.agent_showcase .agent_trace_star {
+  color: #ffd000;
+  animation: agent_showcase_twinkle 1.6s ease-in-out infinite;
+}
+
+@keyframes agent_showcase_twinkle {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.85);
+    text-shadow: 0 0 4px rgba(255, 208, 0, 0.5);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+    text-shadow:
+      0 0 8px rgba(255, 220, 60, 1),
+      0 0 18px rgba(255, 208, 0, 0.8),
+      0 0 32px rgba(255, 208, 0, 0.45);
+  }
+}
+
+/* 名言：字本身是黄色不变，一道亮光从左往右扫过去 */
+.agent_showcase .agent_trace_line.quote > span:last-child {
+  color: transparent;
+  background-image: linear-gradient(
+    100deg,
+    rgba(255, 220, 110, 0.85) 0%,
+    rgba(255, 220, 110, 0.85) 40%,
+    rgba(255, 250, 220, 1) 50%,
+    rgba(255, 220, 110, 0.85) 60%,
+    rgba(255, 220, 110, 0.85) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: agent_showcase_shimmer 3s linear infinite;
+}
+
+@keyframes agent_showcase_shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}

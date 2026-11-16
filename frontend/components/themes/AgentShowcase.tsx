@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TraceView, type TraceStep } from './AgentPanel'
 
 const BACKEND_URL = 'http://127.0.0.1:8000'
+// 推理步骤往下走的速度，每秒多少像素
+const PX_PER_SEC = 15.4
 
 // Agent 页正中间的展示区：上面一行大字 KANDO AGENT，
 // 下面是 Agent 最近一次带回节点的推理轨迹。
-// 最上面先放「完成了什么」，下面接推理过程，越往下越淡，像慢慢隐进背景里。
+// 最上面固定放「完成了什么」，下面的推理步骤按顺序一条条从顶上冒出来往下走，越往下越淡，像慢慢隐进背景里。
 
 type Material = {
   id: number | string
@@ -37,17 +39,46 @@ export default function AgentShowcase({ refreshKey }: { refreshKey: number }) {
     }
   }, [refreshKey])
 
-  // 完成那一步提到最上面，其余按原来的先后顺序排在下面
-  const ordered = steps
-    ? [...steps.filter((s) => s.status === 'complete'), ...steps.filter((s) => s.status !== 'complete')]
-    : []
+  // 完成那一步固定在最上面；其余的推理步骤放在下面循环滚动
+  const complete = steps ? steps.filter((s) => s.status === 'complete') : []
+  // 步骤整列往下走，新的从顶上进来：所以倒过来排，第 1 步在最下面最先进场，之后第 2、3 步依次从顶上冒出来
+  const rest = steps ? steps.filter((s) => s.status !== 'complete').reverse() : []
+
+  // 滚动速度固定：量出一份步骤有多高，按每秒 PX_PER_SEC 像素算出滚完一圈要几秒
+  const copyRef = useRef<HTMLDivElement>(null)
+  const [loopSeconds, setLoopSeconds] = useState(0)
+  useEffect(() => {
+    const el = copyRef.current
+    if (!el) return
+    const measure = () => setLoopSeconds(el.offsetHeight / PX_PER_SEC)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [steps])
 
   return (
     <div className="agent_showcase">
       <div className="agent_showcase_title">Kando Agent</div>
-      {ordered.length > 0 && (
+      {steps && (
         <div className="agent_showcase_trace">
-          <TraceView steps={ordered} />
+          {complete.length > 0 && <TraceView steps={complete} />}
+          {rest.length > 0 && (
+            <div className="agent_showcase_loop">
+              {/* 同一份步骤排两遍，整列往下走一份的高度后瞬间回到开头，看起来就是无缝循环 */}
+              <div
+                className="agent_showcase_loop_track"
+                style={{ animationDuration: `${loopSeconds}s` }}
+              >
+                <div ref={copyRef} className="agent_showcase_loop_copy">
+                  <TraceView steps={rest} />
+                </div>
+                <div className="agent_showcase_loop_copy" aria-hidden>
+                  <TraceView steps={rest} />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
