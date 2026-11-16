@@ -805,6 +805,7 @@ export function InfiniteCanvasScene({
   cameraFov = 60,
   cameraNear = 1,
   cameraFar = 500,
+  paused = false,
 }: InfiniteCanvasProps) {
   const isTouchDevice = useIsTouchDevice();
   const dpr = typeof window !== "undefined"
@@ -821,6 +822,8 @@ export function InfiniteCanvasScene({
         <Canvas
           camera={{ position: [0, 0, INITIAL_CAMERA_Z], fov: cameraFov, near: cameraNear, far: cameraFar }}
           dpr={dpr}
+          // 藏起来时不画：Mindspace 在别的页面看不见，还每帧画整个场景会和手势识别抢算力，造成卡顿
+          frameloop={paused ? "never" : "always"}
           flat
           gl={{ antialias: false, powerPreference: "high-performance", alpha: true }}
           className={styles.canvas}

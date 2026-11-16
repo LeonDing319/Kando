@@ -18,6 +18,8 @@ export type InfiniteCanvasProps = {
   cameraFov?: number;
   cameraNear?: number;
   cameraFar?: number;
+  // 暂停：不在 Mindspace 页时整个三维画面停画，不占算力；回到 Mindspace 接着画
+  paused?: boolean;
 };
 
 export type ChunkData = {

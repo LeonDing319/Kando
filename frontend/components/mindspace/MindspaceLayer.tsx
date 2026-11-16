@@ -75,7 +75,8 @@ export default function MindspaceLayer() {
       }}
       aria-hidden={!visible}
     >
-      <InfiniteCanvas media={media} />
+      {/* 不在 Mindspace 页时三维画面暂停；看图详情时只是藏卡片，照常画 */}
+      <InfiniteCanvas media={media} paused={!onRoute} />
     </div>
   )
 }
