@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import localFont from 'next/font/local'
 import './globals.css'
 import Sidebar from '@/components/layout/Sidebar'
+import StartAtMindspace from '@/components/layout/StartAtMindspace'
 import BackgroundMusic from '@/components/layout/BackgroundMusic'
 import MindspaceLayer from '@/components/mindspace/MindspaceLayer'
 import BackgroundGui from '@/components/mindspace/BackgroundGui'
@@ -37,6 +38,7 @@ export default function RootLayout({
     <html lang="en" className={blueSky.variable}>
       <body>
         <iframe className="background-iframe" src="/background.html" title="background" />
+        <StartAtMindspace />
         <OnboardingChoreographer />
         <Sidebar />
         <BackgroundMusic />
