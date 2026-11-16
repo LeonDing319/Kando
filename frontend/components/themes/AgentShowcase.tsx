@@ -22,6 +22,7 @@ function formatTime(ts: number): string {
 
 type Material = {
   id: number | string
+  title: string
   type: string | null
   trace: TraceStep[] | null
   created_at: number | null
@@ -40,7 +41,7 @@ export default function AgentShowcase({
 }) {
   const [steps, setSteps] = useState<TraceStep[] | null>(null)
   const [finishedAt, setFinishedAt] = useState<number | null>(null)
-  const [target, setTarget] = useState<{ theme: Theme; nodeId: string } | null>(null)
+  const [target, setTarget] = useState<{ theme: Theme; nodeId: string; title: string } | null>(null)
 
   // 拿所有主题和里面的素材，挑出 Agent 带回、带轨迹、时间最新的那一个，同时记下它在哪个主题。
   // refreshKey 变了就重新拿一次：关掉主题卡片时可能刚跑完一轮
@@ -58,7 +59,7 @@ export default function AgentShowcase({
         if (cancelled) return
         setSteps(latest?.m.trace ?? null)
         setFinishedAt(latest?.m.created_at ?? null)
-        setTarget(latest ? { theme: latest.theme, nodeId: String(latest.m.id) } : null)
+        setTarget(latest ? { theme: latest.theme, nodeId: String(latest.m.id), title: latest.m.title } : null)
       })
       .catch(() => {})
     return () => {
@@ -67,7 +68,20 @@ export default function AgentShowcase({
   }, [refreshKey])
 
   // 完成那一步固定在最上面；其余的推理步骤放在下面循环滚动
-  const complete = steps ? steps.filter((s) => s.status === 'complete') : []
+  // 完成那一步换成交付口吻：标题写 Delivered · Proactive Agent，
+  // 第一行说趁你不在找到了什么、放进了哪个主题；第二行名言不变
+  const complete = steps
+    ? steps
+        .filter((s) => s.status === 'complete')
+        .map((s) => ({
+          ...s,
+          tool: 'Delivered · Proactive Agent',
+          args: '',
+          result: target
+            ? [`While you were away, I found "${target.title}" for your ${target.theme.name} space.`, ...s.result.slice(1)]
+            : s.result,
+        }))
+    : []
   // 步骤整列往下走，新的从顶上进来：所以倒过来排，第 1 步在最下面最先进场，之后第 2、3 步依次从顶上冒出来
   const rest = steps ? steps.filter((s) => s.status !== 'complete').reverse() : []
 
@@ -91,7 +105,7 @@ export default function AgentShowcase({
         <div className="agent_showcase_trace">
           {complete.length > 0 && (
             // Complete 整块可以点：鼠标放上去四个角出现白色圆角线，点了打开这个节点
-            // 那一行最右边写上这一轮完成的时间
+            // 最上面靠右写这一轮完成的时间
             <div
               className="agent_showcase_complete"
               role="button"
@@ -105,8 +119,9 @@ export default function AgentShowcase({
               <span className="agent_showcase_corner tr" />
               <span className="agent_showcase_corner bl" />
               <span className="agent_showcase_corner br" />
+              {/* 完成时间单独一行，靠右放在交付标题上面：标题太长，同一行放不下 */}
+              {finishedAt && <div className="agent_showcase_time">{formatTime(finishedAt)}</div>}
               <TraceView steps={complete} />
-              {finishedAt && <span className="agent_showcase_time">{formatTime(finishedAt)}</span>}
             </div>
           )}
           {rest.length > 0 && (
