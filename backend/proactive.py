@@ -41,10 +41,11 @@ _waiting: list[int] = []      # 排队等着跑的主题
 def heat(theme_id: int, events: list[dict], now: float) -> float:
     """这个主题现在的热度。只算上一次主动运行之后的动作，越早的动作算得越少。"""
     mine = [e for e in events if e["theme_id"] == str(theme_id)]
-    last_run = max((e["created_at"] for e in mine if e["kind"] == "run"), default=0)
+    # 用记录的先后顺序（编号）来分前后，不用时间：时间只精确到秒，同一秒内的会分不清
+    last_run = max((e["id"] for e in mine if e["kind"] == "run"), default=0)
     score = 0.0
     for e in mine:
-        if e["kind"] in WEIGHTS and e["created_at"] >= last_run:
+        if e["kind"] in WEIGHTS and e["id"] > last_run:
             score += WEIGHTS[e["kind"]] * 0.5 ** ((now - e["created_at"]) / HALF_LIFE)
     return score
 
