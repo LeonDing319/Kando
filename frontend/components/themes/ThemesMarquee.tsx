@@ -121,15 +121,42 @@ export default function ThemesMarquee<T extends { id: number }>({
         const y = base
         track.style.transform = `translate3d(0, ${y}px, 0)`
 
-        // 每张卡片的遮罩：把屏幕上那个椭圆的圆心换算到卡片自己的坐标里
+        // 每张卡片的遮罩：把屏幕上那个椭圆的圆心换算到卡片自己的坐标里。
+        // 省性能的关键：改一次遮罩，这张卡片连同它的磨砂都要整张重画。
+        // 绝大多数卡片要么整张在弧线里（完全不透明），要么整张已经流出弧线（完全看不见），
+        // 只有骑在弧线上的那几张才需要每帧算渐隐。所以先判断卡片在哪一边：
+        //   整张在里面 → 不要遮罩，直接显示（只在状态变化时改一次，之后不碰）
+        //   整张在外面 → 直接藏起来（同上）
+        //   骑在线上   → 每帧照常算遮罩
+        // 刚进页面渐显那 3.5 秒，所有看得见的卡片都要带透明度，统一走「骑在线上」这条路
         const colLeft = box.left + (track.parentElement?.offsetLeft ?? 0)
+        const solidT = solid / 100
+        // 屏幕上一点到椭圆中心的「椭圆距离」：1 是弧线本身，小于 solidT 是完全不透明的部分
+        const ellipseT = (x: number, yy: number) => Math.hypot((x - W / 2) / rx, yy / ry)
         cards.forEach((el) => {
           const cardTop = box.top + y + el.offsetTop
-          const cx = W / 2 - colLeft
-          const cy = 0 - cardTop
-          const mask = `radial-gradient(ellipse ${rx}px ${ry}px at ${cx}px ${cy}px, rgba(0, 0, 0, ${alpha}) ${solid}%, transparent 100%)`
-          el.style.maskImage = mask
-          el.style.webkitMaskImage = mask
+          const x0 = colLeft
+          const x1 = colLeft + el.offsetWidth
+          const y0 = cardTop
+          const y1 = cardTop + el.offsetHeight
+          // 离椭圆中心最远的是四个角之一，最近的是矩形上离中心最近的那一点
+          const farT = Math.max(ellipseT(x0, y0), ellipseT(x1, y0), ellipseT(x0, y1), ellipseT(x1, y1))
+          const nearT = ellipseT(Math.min(Math.max(W / 2, x0), x1), Math.min(Math.max(0, y0), y1))
+          const where = nearT >= 1 ? 'out' : farT <= solidT && alpha >= 1 ? 'in' : 'edge'
+
+          if (where === 'edge') {
+            const cx = W / 2 - colLeft
+            const cy = 0 - cardTop
+            const mask = `radial-gradient(ellipse ${rx}px ${ry}px at ${cx}px ${cy}px, rgba(0, 0, 0, ${alpha}) ${solid}%, transparent 100%)`
+            el.style.maskImage = mask
+            el.style.webkitMaskImage = mask
+            if (el.dataset.where !== 'edge') el.style.visibility = 'visible'
+          } else if (el.dataset.where !== where) {
+            el.style.maskImage = 'none'
+            el.style.webkitMaskImage = 'none'
+            el.style.visibility = where === 'in' ? 'visible' : 'hidden'
+          }
+          el.dataset.where = where
         })
       })
       frame = requestAnimationFrame(tick)
