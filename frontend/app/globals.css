@@ -87,6 +87,11 @@ a {
   color: rgba(255, 255, 255, 0.92);
 }
 
+/* Agent 页选中项的黄色：比原来的金色更亮、更纯 */
+.sidebar.sidebar-agent .sidebar-item.active {
+  color: #ffd000;
+}
+
 .sidebar.hidden {
   opacity: 0;
   transform: translateY(-50%) translateX(-40px) scale(0.9);

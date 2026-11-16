@@ -7,10 +7,9 @@
 // 所以每张卡片自己带一层椭圆遮罩，椭圆是整个屏幕共用的同一个，按卡片在屏幕上的位置换算过去，
 // 所有卡片拼起来就是一条连贯的弧线。
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-export const THEMES_COLUMNS = 6
-const COLUMNS = THEMES_COLUMNS
+const COLUMNS = 6
 // 弧线形状：屏幕中间最低处在屏幕高度的 45%，左右两个屏幕边缘翘到 8%
 const ARC_DEPTH = 0.45
 const ARC_EDGE = 0.08
@@ -46,7 +45,7 @@ export default function ThemesMarquee<T extends { id: number }>({
   renderCard,
 }: {
   themes: T[]
-  renderCard: (theme: T, column: number) => React.ReactNode
+  renderCard: (theme: T, slot: string) => React.ReactNode
 }) {
   // 每列一份打乱后的主题顺序，再给一个速度和起点（0 到 1 之间，表示一圈里走到哪了）
   const columns: Column<T>[] = useMemo(
@@ -60,6 +59,11 @@ export default function ThemesMarquee<T extends { id: number }>({
     }),
     [themes],
   )
+
+  // 每列已经绕了几圈。轨道里放了两圈卡片：后一圈是正在屏幕里的，前一圈在它上方等着落下来。
+  // 绕一圈时整条轨道往回跳，后一圈卡片接替前一圈的位置，所以它接着用前一圈的封面（圈号 = 当前圈 - 1），
+  // 前一圈跳到屏幕上方，换成新的圈号，封面就重新抽一组
+  const [passes, setPasses] = useState<number[]>(() => Array(COLUMNS).fill(0))
 
   const areaRef = useRef<HTMLDivElement>(null)
   const trackRefs = useRef<(HTMLDivElement | null)[]>([])
@@ -98,18 +102,23 @@ export default function ThemesMarquee<T extends { id: number }>({
 
         const s = state[c]
         if (s.offset < 0) s.offset = col.start * loop
-        s.offset = (s.offset + col.speed * dt) % loop
+        s.offset += col.speed * dt
+        if (s.offset >= loop) {
+          s.offset %= loop
+          setPasses((prev) => prev.map((n, i) => (i === c ? n + 1 : n)))
+        }
 
         // 轨道里放了两圈卡片，整体往下挪：位置在 -loop 到 0 之间循环，看起来就是无限往下流
         const base = s.offset - loop
 
-        // 刚进页面：整列从区域上方慢慢落下来，同时从透明慢慢浮现；慢起慢停，3 秒落到位，然后接着正常流
+        // 刚进页面：整列从屏幕顶边外面慢慢落下来；慢起慢停，5 秒落到位，然后接着正常流
         const p = Math.min(1, Math.max(0, (now - enteredAt - c * INTRO_STAGGER) / INTRO_MS))
         const eased = (1 - Math.cos(Math.PI * p)) / 2
         // 起点：每张卡片都完全在区域上方。往上挪「区域高度 + 一张半卡片」
         const step = cards[1].offsetTop - cards[0].offsetTop
         const intro = (1 - eased) * (height + step * 1.5)
-        track.style.opacity = String(eased)
+        // 不做淡入：卡片一直是实的，从屏幕顶边外面滑进来
+        track.style.opacity = '1'
         const y = base - intro
         track.style.transform = `translate3d(0, ${y}px, 0)`
 
@@ -142,7 +151,7 @@ export default function ThemesMarquee<T extends { id: number }>({
           <div className="themes_marquee_track" ref={(el) => { trackRefs.current[c] = el }}>
             {[...col.items, ...col.items].map((theme, i) => (
               <div key={`${theme.id}-${i}`} className="themes_marquee_item">
-                {renderCard(theme, c)}
+                {renderCard(theme, `${c}-${i % col.items.length}-${passes[c] - (i < col.items.length ? 0 : 1)}`)}
               </div>
             ))}
           </div>

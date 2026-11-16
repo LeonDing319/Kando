@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import ThemeGraphCard from '@/components/themes/ThemeGraphCard'
-import ThemesMarquee, { THEMES_COLUMNS } from '@/components/themes/ThemesMarquee'
+import ThemesMarquee from '@/components/themes/ThemesMarquee'
 import { preloadThemePhotos } from '@/components/themes/ThemeGraph3D'
 
 // 主题页的背景：飞行速度 1.7，光的起伏 0.044，地形基础高度 0，地面偏移 2.3
@@ -66,21 +66,23 @@ export default function ThemesClient({
 }) {
   const [activeTheme, setActiveTheme] = useState<Theme | null>(null)
 
-  // 每张卡片这次刷新用哪几张当封面：进页面时洗一次牌，之后一直用这一组。
-  // 同一个主题会出现在好几列里，每一列各洗各的，所以屏幕上同一个主题的封面也不一样；
-  // 同一列里循环的两圈要一模一样，不然接缝处会突然换图，所以按「列 + 主题」记。
-  // 放在页面打开后才洗，服务器先画出来的那一版不随机，避免两边对不上；卡片落下前是透明的，看不到换图
-  const [covers, setCovers] = useState<Record<string, string[]>>({})
-  useEffect(() => {
-    if (!initialData) return
-    const next: Record<string, string[]> = {}
-    for (let c = 0; c < THEMES_COLUMNS; c++) {
-      for (const t of initialData) {
-        next[`${c}-${t.id}`] = shuffle(t.materials.map((m) => m.preview_url).filter((u): u is string => !!u))
-      }
-    }
-    setCovers(next)
-  }, [initialData])
+  // 卡片封面每次从顶上重新落下来都换一组：随机挑 4 张或 6 张，顺序也打乱，谁当大图也随机。
+  // 每一次出现记一个编号（列、第几张、第几圈），同一个编号第一次用到时抽一组，之后一直用这组，
+  // 这样卡片在屏幕上停留期间不会乱跳，只有绕回顶上重新出现时才换。
+  // 页面打开前（服务器先画的那一版）不抽，按原顺序放前几张，避免两边对不上；卡片落下前是透明的，看不到换图
+  const coversRef = useRef<Map<string, string[]>>(new Map())
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  const pickCover = (theme: Theme, slot: string): string[] => {
+    const all = theme.materials.map((m) => m.preview_url).filter((u): u is string => !!u)
+    if (!mounted) return all.slice(0, 6)
+    const cached = coversRef.current.get(slot)
+    if (cached) return cached
+    const count = all.length < 6 ? Math.min(all.length, 4) : (Math.random() < 0.5 ? 4 : 6)
+    const picked = shuffle(all).slice(0, count)
+    coversRef.current.set(slot, picked)
+    return picked
+  }
 
   // 主题页专属的背景参数：进来时从当前状态慢慢过渡过去，离开时再慢慢变回默认
   useEffect(() => {
@@ -114,7 +116,9 @@ export default function ThemesClient({
       {initialData !== null && initialData.length > 0 && (
         <ThemesMarquee
           themes={initialData}
-          renderCard={(theme, column) => (
+          renderCard={(theme, slot) => {
+              const previews = pickCover(theme, slot)
+              return (
               <article
                 className="themes_card"
                 onClick={() => setActiveTheme(theme)}
@@ -125,20 +129,18 @@ export default function ThemesClient({
                   WebkitBackdropFilter: 'blur(15px) saturate(100%)',
                 }}
               >
-                <CardImage
-                  previews={covers[`${column}-${theme.id}`]
-                    ?? theme.materials.map((m) => m.preview_url).filter((u): u is string => !!u)}
-                />
+                <CardImage previews={previews} />
                 <div className="themes_card_meta">
                   <div className="themes_card_title">{theme.name}</div>
                   {(() => {
-                    // 封面最多放 6 张，没露出来的还有几张就写 +N；6 张以内全放得下，不写
-                    const hidden = theme.materials.filter((m) => m.preview_url).length - 6
+                    // 这次封面没露出来的还有几张就写 +N
+                    const hidden = theme.materials.filter((m) => m.preview_url).length - previews.length
                     return hidden > 0 && <div className="themes_card_count">+{hidden}</div>
                   })()}
                 </div>
               </article>
-          )}
+              )
+          }}
         />
       )}
 
