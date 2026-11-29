@@ -1,5 +1,6 @@
-"""两段式分类的流程测试。向量模型和大模型都换成假的，只测我们自己的逻辑：
-候选怎么挑、归入时中心怎么更新、新建时怎么建主题、模型乱答时怎么兜住。"""
+"""Flow tests for the two stage classification. The embedding model and the LLM are both replaced
+with fakes, so only our own logic is tested: how candidate themes are picked, how the theme centre
+is updated on a join, how a new theme is created, and how an invalid model answer is handled."""
 
 import pytest
 
@@ -15,7 +16,8 @@ def temp_db(tmp_path, monkeypatch):
 
 @pytest.fixture
 def fake_models(monkeypatch):
-    """假向量：标题里有 cat 就朝 x 方向，否则朝 y 方向。假大模型：按测试设定的答案回答，并记下看到的候选。"""
+    """Fake vectors: point along x if the title contains cat, otherwise along y. Fake LLM: returns
+    the answer set by the test and records the candidate themes it was shown."""
     seen = {}
 
     def vec(text):

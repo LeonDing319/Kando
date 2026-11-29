@@ -1,7 +1,9 @@
-"""一阶段用的本地向量模型：Qwen3 VL Embedding 2B。
+"""The local embedding model used in stage 1: Qwen3 VL Embedding 2B.
 
-图片和标题各算一个向量，都已经归一化，两个向量直接点乘就是余弦相似度。
-模型第一次用时才加载，之后常驻内存；第一次运行会自动下载，不需要密钥。
+The image and the title each get one vector. Both are normalised, so the dot
+product of two vectors is their cosine similarity.
+The model loads on first use and then stays in memory. The first run downloads
+it automatically; no API key is needed.
 """
 
 import threading
@@ -36,7 +38,7 @@ def _encode(item) -> list[float]:
 
 
 def embed_image(path: str) -> list[float]:
-    # 原图太大会占满内存，统一缩到长边 1024，跟实验时一样
+    # Full size images can fill memory, so resize to a long edge of 1024, as in the experiments
     img = Image.open(path).convert("RGB")
     img.thumbnail((1024, 1024))
     return _encode(img)
@@ -47,5 +49,5 @@ def embed_title(title: str) -> list[float]:
 
 
 def warm_up() -> None:
-    """后端启动时先把模型加载好，免得第一次上传等太久。"""
+    """Load the model when the backend starts, so the first upload does not wait."""
     _get_model()

@@ -1,11 +1,13 @@
-"""SigLIP 2 本地 embedding 实验。
+"""Local embedding experiment with SigLIP 2.
 
-做两件事：
-1. 给 materials.csv 里每条素材算三个向量：图片、标题加正文、只有标题，存成缓存文件
-2. 模拟真实入库：按顺序一条条进来，跟已有主题比相似度，够近就归入，不够近就新建，
-   再拿素材表里的 category 当标准答案，算分得准不准
+It does two things:
+1. For every material in materials.csv, compute three vectors (image, title plus body, title only)
+   and save them to a cache file.
+2. Simulate real ingestion: materials arrive one at a time in upload order, each is compared with
+   the existing themes, joins the closest one if it is close enough and otherwise starts a new theme.
+   The category column of the materials table is then used as ground truth to score the grouping.
 
-用法：
+Usage:
     ./venv/bin/python experiments/embedding_eval.py google/siglip2-base-patch16-256
 """
 
@@ -26,17 +28,17 @@ CSV_PATH = ROOT / "materials" / "materials.csv"
 IMAGES_DIR = ROOT / "materials" / "images"
 CACHE_DIR = Path(__file__).resolve().parent / "cache"
 
-# 要比较的几种算法：名字，图片权重，文字用哪种
+# The configurations to compare: display name, image weight, which text vector to use
 CONFIGS = [
-    ("纯图片", 1.0, "full"),
-    ("图七文三", 0.7, "full"),
-    ("图文各半", 0.5, "full"),
-    ("图七文三，只用标题", 0.7, "title"),
-    ("图文各半，只用标题", 0.5, "title"),
-    ("纯文字（参考）", 0.0, "full"),
+    ("Image only", 1.0, "full"),
+    ("Image 0.7, text 0.3", 0.7, "full"),
+    ("Image 0.5, text 0.5", 0.5, "full"),
+    ("Image 0.7, title 0.3", 0.7, "title"),
+    ("Image 0.5, title 0.5", 0.5, "title"),
+    ("Text only (reference)", 0.0, "full"),
 ]
 THRESHOLDS = np.round(np.arange(0.10, 0.96, 0.01), 2)
-SHUFFLES = 30  # 入库顺序会影响结果，随机打乱 30 次取平均
+SHUFFLES = 30  # Upload order affects the result, so average over 30 shuffled orders
 
 
 def load_rows() -> list[dict]:
@@ -44,7 +46,7 @@ def load_rows() -> list[dict]:
         return list(csv.DictReader(f))
 
 
-# ---------- 第一步：算向量 ----------
+# ---------- Step 1: compute the vectors ----------
 
 def embed_all(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
     cache = CACHE_DIR / (model_name.replace("/", "__") + ".npz")
@@ -62,19 +64,21 @@ def embed_all(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
 
 
 def embed_sentence_transformers(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
-    """EmbeddingGemma 2 和 Qwen3 VL Embedding 都能用 sentence transformers 直接读图片和文字。
-    统一用默认设置，不加任务指令，保证跟 SigLIP 2 比的是模型本身。"""
+    """EmbeddingGemma 2 and Qwen3 VL Embedding can both read images and text directly through
+    sentence transformers. Default settings are used throughout, with no task instruction, so the
+    comparison with SigLIP 2 measures the models themselves."""
     from sentence_transformers import SentenceTransformer
 
     device = "mps" if torch.backends.mps.is_available() else "cpu"
-    # Gemma 用半精度 float16 会算出空值，统一用 bfloat16
+    # Gemma produces NaN values in half precision float16, so bfloat16 is used for all models
     model = SentenceTransformer(
         model_name, device=device, trust_remote_code=True,
         model_kwargs={"dtype": torch.bfloat16},
     )
 
     def load(r: dict) -> Image.Image:
-        # 大模型按原图分辨率切块，原图太大会占满内存，统一缩到长边 1024
+        # Large models split the image into patches at its native resolution, and an oversized
+        # image can exhaust memory, so every image is scaled down to a long side of 1024
         img = Image.open(IMAGES_DIR / r["image"]).convert("RGB")
         img.thumbnail((1024, 1024))
         return img
@@ -95,7 +99,7 @@ def embed_siglip(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
     processor = AutoProcessor.from_pretrained(model_name)
 
     def normalize(out) -> np.ndarray:
-        # 新版 transformers 返回一个结果包，真正的向量在 pooler_output 里
+        # Recent transformers versions return an output object; the actual vector is in pooler_output
         t = out.pooler_output
         t = t / t.norm(dim=-1, keepdim=True)
         return t.float().cpu().numpy()
@@ -106,7 +110,7 @@ def embed_siglip(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
         img_vec = normalize(model.get_image_features(**img_inputs))
 
         def embed_texts(texts: list[str]) -> np.ndarray:
-            # SigLIP 2 训练时文字固定补齐到 64 个词元，超出部分截掉
+            # SigLIP 2 was trained with text padded to a fixed 64 tokens; anything longer is truncated
             inputs = processor(
                 text=texts, padding="max_length", max_length=64,
                 truncation=True, return_tensors="pt",
@@ -119,11 +123,13 @@ def embed_siglip(model_name: str, rows: list[dict]) -> dict[str, np.ndarray]:
     return {"image": img_vec, "full": full_vec, "title": title_vec}
 
 
-# ---------- 第二步：模拟入库分组 ----------
+# ---------- Step 2: simulate ingestion and grouping ----------
 
 def online_cluster(img: np.ndarray, txt: np.ndarray, w: float, threshold: float, order) -> list[int]:
-    """跟项目里一样：每个主题记一个中心，新素材跟所有中心比，最像的够近就归入，否则新建。
-    图片和文字各有自己的中心，相似度按权重加起来。"""
+    """Same as in the project: each theme keeps a centre, a new material is compared with every
+    theme centre, and it joins the most similar theme if that is close enough, otherwise it starts
+    a new theme. Image and text each have their own centre, and the two similarities are combined
+    as a weighted sum."""
     img_centers, txt_centers, counts = [], [], []
     labels = [0] * len(order)
     for i in order:
@@ -149,7 +155,8 @@ def online_cluster(img: np.ndarray, txt: np.ndarray, w: float, threshold: float,
 
 
 def adjusted_rand_index(truth: list[str], pred: list[int]) -> float:
-    """分组和标准答案的吻合度：1 是完全一致，0 相当于瞎分。"""
+    """Agreement between the grouping and the ground truth: 1 is a perfect match, 0 is what
+    random grouping would give."""
     pairs = Counter(zip(truth, pred))
     a = Counter(truth)
     b = Counter(pred)
@@ -163,7 +170,8 @@ def adjusted_rand_index(truth: list[str], pred: list[int]) -> float:
 
 
 def purity(truth: list[str], pred: list[int]) -> float:
-    """每组里占多数的那一类算对，其余算误并，看整体有多少比例分对。"""
+    """In each group the majority category counts as correct and the rest as wrongly merged.
+    Returns the share of all materials that are correct."""
     groups: dict[int, Counter] = {}
     for t, p in zip(truth, pred):
         groups.setdefault(p, Counter())[t] += 1
@@ -171,9 +179,9 @@ def purity(truth: list[str], pred: list[int]) -> float:
 
 
 def pair_precision_recall(truth: list[str], pred: list[int]) -> tuple[float, float]:
-    """跟 PRD 指标对齐，按「两两配对」算：
-    精确率：被分进同一组的两张图里，真的同类的比例
-    召回率：真的同类的两张图里，被分进同一组的比例"""
+    """Pairwise metrics, matching the PRD:
+    precision: of the pairs of images placed in the same group, the share that truly share a category
+    recall: of the pairs of images that truly share a category, the share placed in the same group"""
     together = same = hit = 0
     n = len(truth)
     for i in range(n):
@@ -188,7 +196,8 @@ def pair_precision_recall(truth: list[str], pred: list[int]) -> tuple[float, flo
 
 
 def nearest_neighbor_accuracy(img, txt, w, truth) -> float:
-    """不分组，只看每张素材最像的另一张是不是同类。跟阈值无关，反映向量本身好不好。"""
+    """No grouping: only checks whether each material's most similar other material is in the same
+    category. Independent of the threshold, so it reflects the quality of the vectors themselves."""
     sim = w * (img @ img.T) + (1 - w) * (txt @ txt.T)
     np.fill_diagonal(sim, -9)
     nn = sim.argmax(axis=1)
@@ -200,9 +209,9 @@ def evaluate(vectors: dict[str, np.ndarray], truth: list[str]) -> None:
     rng = random.Random(0)
     orders = [list(range(n))] + [rng.sample(range(n), n) for _ in range(SHUFFLES - 1)]
 
-    print(f"\n素材 {n} 条，标准答案 {len(set(truth))} 类：{dict(Counter(truth))}")
-    print(f"每种算法扫阈值 {THRESHOLDS[0]} 到 {THRESHOLDS[-1]}，每个阈值打乱入库顺序 {SHUFFLES} 次取平均\n")
-    print(f"{'算法':<14}{'最近邻同类率':>8}{'阈值':>6}{'精确率':>8}{'召回率':>8}{'分组数':>8}   说明")
+    print(f"\n{n} materials, {len(set(truth))} ground truth categories: {dict(Counter(truth))}")
+    print(f"Each configuration sweeps the threshold from {THRESHOLDS[0]} to {THRESHOLDS[-1]}, averaging over {SHUFFLES} shuffled orders per threshold\n")
+    print(f"{'Config':<14}{'NN same':>8}{'Thresh':>6}{'Prec':>8}{'Recall':>8}{'Groups':>8}   Note")
 
     for name, w, text_mode in CONFIGS:
         img, txt = vectors["image"], vectors[text_mode]
@@ -215,13 +224,14 @@ def evaluate(vectors: dict[str, np.ndarray], truth: list[str]) -> None:
                 p, r = pair_precision_recall(truth, pred)
                 ps.append(p); rs.append(r); ks.append(len(set(pred)))
             results.append((float(t), float(np.mean(ps)), float(np.mean(rs)), float(np.mean(ks))))
-        # 两个看点：精确率达到 PRD 的 90% 时召回率最高能到多少；以及两者兼顾（F1 最高）的点
+        # Two points of interest: the highest recall reachable once precision meets the PRD target
+        # of 90%, and the point that balances the two best (highest F1)
         ok = [x for x in results if x[1] >= 0.9]
         meet = max(ok, key=lambda x: x[2]) if ok else None
         f1 = max(results, key=lambda x: 2 * x[1] * x[2] / (x[1] + x[2] + 1e-9))
-        for label, row in (("精确率达标", meet), ("兼顾最佳", f1)):
+        for label, row in (("precision target met", meet), ("best F1", f1)):
             if row is None:
-                print(f"{name:<14}{nn_acc:>10.0%}{'':>8}{'':>9}{'':>9}{'':>9}   {label}：做不到")
+                print(f"{name:<14}{nn_acc:>10.0%}{'':>8}{'':>9}{'':>9}{'':>9}   {label}: not achievable")
                 continue
             t, p, r, k = row
             print(f"{name:<14}{nn_acc:>10.0%}{t:>9.2f}{p:>9.0%}{r:>9.0%}{k:>9.1f}   {label}")
@@ -231,7 +241,7 @@ def main() -> None:
     model_name = sys.argv[1] if len(sys.argv) > 1 else "google/siglip2-base-patch16-256"
     rows = load_rows()
     vectors = embed_all(model_name, rows)
-    print(f"模型：{model_name}")
+    print(f"Model: {model_name}")
     evaluate(vectors, [r["category"] for r in rows])
 
 
