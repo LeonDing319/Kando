@@ -29,6 +29,8 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
                   "(KHTML, like Gecko) Chrome/120.0 Safari/537.36",
 }
+# 维基百科和维基共享资源不接受伪装成浏览器的请求（会回 429），要求脚本如实说明自己是脚本
+WIKI_HEADERS = {"User-Agent": "image-lookup-script/1.0 (personal prototype; httpx)"}
 # 网页声明封面图的几种写法，越靠前越优先
 COVER_KEYS = ["og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src"]
 MIN_SIDE = 200    # 太小的图多半是网站图标，不要
@@ -104,13 +106,13 @@ def same_name(a: str, b: str) -> bool:
 
 def wikipedia_image_url(subject: str) -> str | None:
     """用维基百科站内搜索找词条，词条名必须就是这个东西的标准名，再取词条主图。"""
-    found = httpx.get(WIKI_SEARCH, params={"q": subject, "limit": 1}, headers=HEADERS,
+    found = httpx.get(WIKI_SEARCH, params={"q": subject, "limit": 1}, headers=WIKI_HEADERS,
                       timeout=15, follow_redirects=True)
     found.raise_for_status()
     pages = found.json().get("pages") or []
     if not pages or not same_name(pages[0]["title"], subject):
         return None
-    resp = httpx.get(WIKI_SUMMARY + quote(pages[0]["key"]), headers=HEADERS,
+    resp = httpx.get(WIKI_SUMMARY + quote(pages[0]["key"]), headers=WIKI_HEADERS,
                      timeout=15, follow_redirects=True)
     resp.raise_for_status()
     image = resp.json().get("originalimage") or resp.json().get("thumbnail")
@@ -157,7 +159,7 @@ def commons_image_urls(subject: str) -> list[str]:
         "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6,
         "gsrsearch": f"filetype:bitmap {subject}", "gsrlimit": 4,
         "prop": "imageinfo", "iiprop": "url", "iiurlwidth": 1600,
-    }, headers=HEADERS, timeout=15, follow_redirects=True)
+    }, headers=WIKI_HEADERS, timeout=15, follow_redirects=True)
     resp.raise_for_status()
     pages = sorted((resp.json().get("query") or {}).get("pages", {}).values(),
                    key=lambda p: p.get("index", 0))
@@ -198,7 +200,8 @@ def save_if_relevant(image_url: str, subject: str, body: str, where: str, log: L
     """下载图片，太小、和内容无关、和已有收藏重复都不要，合格的存进 uploads。
     check=False 表示来源已经足够可靠，跳过看图核对。"""
     try:
-        resp = httpx.get(image_url, headers=HEADERS, timeout=20, follow_redirects=True)
+        headers = WIKI_HEADERS if site(image_url).endswith(("wikimedia.org", "wikipedia.org")) else HEADERS
+        resp = httpx.get(image_url, headers=headers, timeout=20, follow_redirects=True)
         resp.raise_for_status()
         img = Image.open(BytesIO(resp.content)).convert("RGB")
     except (httpx.HTTPError, UnidentifiedImageError, OSError):
