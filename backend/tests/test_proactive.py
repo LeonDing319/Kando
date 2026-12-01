@@ -5,7 +5,7 @@ import time
 import pytest
 
 import db
-import proactive
+from agent import proactive
 
 DAY = proactive.DAY
 

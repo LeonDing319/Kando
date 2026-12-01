@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 import db
 import embedding
-import proactive
+from agent import proactive
 from db import IMAGES_DIR, UPLOADS_DIR
 from classify import classify, attach, classify_lock
 from graph import compute_links
