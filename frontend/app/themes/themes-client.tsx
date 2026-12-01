@@ -144,6 +144,7 @@ export default function ThemesClient({
       {initialData !== null && initialData.length > 0 && (
         <ThemesMarquee
           themes={initialData}
+          dimmed={activeTheme !== null}
           renderCard={(theme, slot) => {
               const previews = pickCover(theme, slot)
               return (

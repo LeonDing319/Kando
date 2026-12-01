@@ -20,6 +20,9 @@ const SPEED_MAX = 29.1
 // 和中间轨迹同一时刻开始，再用 3.5 秒从完全透明到完全显现
 const INTRO_DELAY_MS = 5500
 const INTRO_MS = 3500
+// 点开某个主题时，背后的卡片墙整体降到这个不透明度（1 是原样），关掉再回来
+const DIM_OPACITY = 0.9
+const DIM_MS = 400        // 变暗和恢复各用这么久
 
 // 固定种子的随机数：服务端和浏览器算出来的打乱顺序一样，页面不会闪
 function seeded(seed: number) {
@@ -45,8 +48,10 @@ type Column<T> = { items: T[]; speed: number; start: number }
 export default function ThemesMarquee<T extends { id: number }>({
   themes,
   renderCard,
+  dimmed = false,
 }: {
   themes: T[]
+  dimmed?: boolean
   renderCard: (theme: T, slot: string) => React.ReactNode
 }) {
   // 每列一份打乱后的主题顺序，再给一个速度和起点（0 到 1 之间，表示一圈里走到哪了）
@@ -69,6 +74,10 @@ export default function ThemesMarquee<T extends { id: number }>({
 
   const areaRef = useRef<HTMLDivElement>(null)
   const trackRefs = useRef<(HTMLDivElement | null)[]>([])
+  // 动画循环每帧读这个值，知道现在该不该变暗；dim 是当前实际的不透明度，一点点靠近目标
+  const dimmedRef = useRef(dimmed)
+  useEffect(() => { dimmedRef.current = dimmed }, [dimmed])
+  const dim = useRef(1)
 
   useEffect(() => {
     const area = areaRef.current
@@ -84,6 +93,10 @@ export default function ThemesMarquee<T extends { id: number }>({
       if (enteredAt < 0) enteredAt = now
       const dt = Math.min((now - last) / 1000, 0.05)
       last = now
+      // 变暗和恢复：每帧朝目标走一小步，每帧只走一次
+      const dimTarget = dimmedRef.current ? DIM_OPACITY : 1
+      const dimStep = ((1 - DIM_OPACITY) * dt * 1000) / DIM_MS
+      dim.current += Math.max(-dimStep, Math.min(dimStep, dimTarget - dim.current))
       // 弧线是一个椭圆的下半边：圆心在屏幕顶边正中，竖半径到中间最低点，横半径让它在屏幕两边正好翘到 ARC_EDGE
       const box = area.getBoundingClientRect()
       const W = window.innerWidth
@@ -116,7 +129,7 @@ export default function ThemesMarquee<T extends { id: number }>({
         // 不能给整列调透明度：整列变透明时卡片的磨砂会失效，满了的那一刻突然冒出来。
         // 所以把透明度写进每张卡片自己的遮罩里（遮罩的实色部分从全透明慢慢变成全实）
         const p = Math.min(1, Math.max(0, (now - enteredAt - INTRO_DELAY_MS) / INTRO_MS))
-        const alpha = (1 - Math.cos(Math.PI * p)) / 2
+        const alpha = ((1 - Math.cos(Math.PI * p)) / 2) * dim.current
         track.style.opacity = '1'
         const y = base
         track.style.transform = `translate3d(0, ${y}px, 0)`
