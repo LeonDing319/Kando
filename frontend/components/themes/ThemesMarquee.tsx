@@ -21,7 +21,7 @@ const SPEED_MAX = 29.1
 const INTRO_DELAY_MS = 5500
 const INTRO_MS = 3500
 // 点开某个主题时，背后的卡片墙整体降到这个不透明度（1 是原样），关掉再回来
-const DIM_OPACITY = 0.6
+const DIM_OPACITY = 0.8
 const DIM_MS = 400        // 变暗和恢复各用这么久
 
 // 固定种子的随机数：服务端和浏览器算出来的打乱顺序一样，页面不会闪
