@@ -10,6 +10,8 @@ export default function StartAtMindspace() {
   const router = useRouter()
 
   useEffect(() => {
+    // 例外：网址带 open 参数是导出图片用的直达链接，留在原页
+    if (new URLSearchParams(window.location.search).has('open')) return
     if (pathname !== '/') router.replace('/')
     // 只在第一次挂上时跑一次，故意不跟着 pathname 变
     // eslint-disable-next-line react-hooks/exhaustive-deps

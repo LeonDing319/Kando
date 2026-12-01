@@ -104,6 +104,15 @@ export default function ThemesClient({
     return () => clearInterval(timer)
   }, [])
 
+  // 网址带 ?open=主题名&node=节点编号 时，进页面直接打开这个主题并选中这个节点（导出图片时用）
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search)
+    const theme = initialData?.find((t) => t.name === query.get('open'))
+    if (!theme) return
+    setActiveNodeId(query.get('node') ?? undefined)
+    setActiveTheme(theme)
+  }, [initialData])
+
   // 主题页专属的背景参数：进来时从当前状态慢慢过渡过去，离开时再慢慢变回默认
   useEffect(() => {
     const send = (target: object | 'reset') => {

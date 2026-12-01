@@ -520,12 +520,23 @@ const worldPos = new THREE.Vector3()
 const toCamera = new THREE.Vector3()
 const turnQ = new THREE.Quaternion()
 
+// 出图用的固定姿态：整团的朝向（四元数）和镜头离中心的距离。
+// 给作品集导出透明底图时，在浏览器里设 window.__kandoPose，整团就停在这个角度不再转；平时没人设，不影响任何行为
+// t 是动画时间（秒）：球的浮动和照片的轻微摆动都跟着时间走，定住它画面才完全静止
+type FixedPose = { q: [number, number, number, number]; dist: number; t?: number }
+type PoseWindow = Window & {
+  __kandoPose?: FixedPose
+  __kandoPositions?: Record<string, [number, number, number]>
+}
+
 function Cloud({
   focus,
   hoverCountRef,
+  positions,
   children,
 }: {
   focus: THREE.Vector3 | null
+  positions: Map<string, THREE.Vector3>
   hoverCountRef: React.RefObject<number>
   children: React.ReactNode
 }) {
@@ -539,6 +550,18 @@ function Cloud({
     const g = group.current
     if (!g) return
     const step = Math.min(dt, 0.05)
+
+    const w = window as PoseWindow
+    if (!w.__kandoPositions) {
+      w.__kandoPositions = Object.fromEntries([...positions].map(([id, p]) => [id, [p.x, p.y, p.z]]))
+    }
+    if (w.__kandoPose) {
+      g.quaternion.set(...w.__kandoPose.q)
+      camera.position.set(0, 0, w.__kandoPose.dist)
+      camera.lookAt(0, 0, 0)
+      if (w.__kandoPose.t !== undefined) clock.elapsedTime = w.__kandoPose.t
+      return
+    }
 
     if (focus && focus.lengthSq() > 1e-6) {
       // 刚选中（或换了一颗）：算出「把这颗球转到镜头方向」需要的整体朝向，只算一次
@@ -591,7 +614,11 @@ export default function ThemeGraph3D({
     >
       {/* 等所有照片都加载好，整团球连同照片一起出现，不会先露出空的玻璃球 */}
       <Suspense fallback={null}>
-      <Cloud focus={selectedId ? positions.get(selectedId) ?? null : null} hoverCountRef={hoverCountRef}>
+      <Cloud
+        focus={selectedId ? positions.get(selectedId) ?? null : null}
+        hoverCountRef={hoverCountRef}
+        positions={positions}
+      >
         <Links edges={edges} positions={positions} />
         <FlowLights edges={edges} positions={positions} />
         {nodes.map((nd) => (
