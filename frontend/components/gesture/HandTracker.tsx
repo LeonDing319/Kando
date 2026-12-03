@@ -13,8 +13,9 @@ const TOGGLE_MAX_HOLD_MS = 1000
 // 倒计时开始时往前飞的速度（1 是手往前推到底；1.2 已经是画面允许的最快速度）
 const COUNTDOWN_FORWARD = 1.2
 
-const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.2/wasm'
-const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
+// 识别库和手势模型都放在项目自己的 public/mediapipe 里，不从外网下载，断网或网慢也能秒开
+const WASM_URL = '/mediapipe/wasm'
+const MODEL_URL = '/mediapipe/hand_landmarker.task'
 
 const PAN_DEADZONE = 0.08
 const PAN_RANGE = 0.3
@@ -432,6 +433,8 @@ export default function HandTracker() {
       } catch (err) {
         statusRef.current = 'error'
         console.error('Hand tracker failed', err)
+        // 启动失败要说出来，不能一直停在 Starting camera
+        showState('Camera failed · Check permission')
       }
     }
     setup()
