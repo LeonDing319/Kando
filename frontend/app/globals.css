@@ -1494,66 +1494,16 @@ a {
   isolation: isolate;
 }
 
-/* 四个断开的白色圆角：平时藏着，鼠标放上去淡入。
-   画在内容外面一圈，不影响文字和标题左右对齐 */
-.agent_showcase_corner {
+/* 白色细线框：完整一圈圆角框，画在内容外面一圈，不影响文字和标题左右对齐 */
+.agent_showcase_frame {
   position: absolute;
-  width: 18px;
-  height: 18px;
-  border: 0 solid #ffffff;
-  opacity: 0;
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  top: -12px;
+  bottom: -12px;
+  left: -16px;
+  right: -16px;
+  border: 1.5px solid #ffffff;
+  border-radius: 12px;
   pointer-events: none;
-}
-
-.agent_showcase_corner.tl {
-  top: -12px;
-  left: -16px;
-  border-top-width: 1.5px;
-  border-left-width: 1.5px;
-  border-top-left-radius: 12px;
-  transform: translate(4px, 4px);
-}
-
-.agent_showcase_corner.tr {
-  top: -12px;
-  right: -16px;
-  border-top-width: 1.5px;
-  border-right-width: 1.5px;
-  border-top-right-radius: 12px;
-  transform: translate(-4px, 4px);
-}
-
-.agent_showcase_corner.bl {
-  bottom: -12px;
-  left: -16px;
-  border-bottom-width: 1.5px;
-  border-left-width: 1.5px;
-  border-bottom-left-radius: 12px;
-  transform: translate(4px, -4px);
-}
-
-.agent_showcase_corner.br {
-  bottom: -12px;
-  right: -16px;
-  border-bottom-width: 1.5px;
-  border-right-width: 1.5px;
-  border-bottom-right-radius: 12px;
-  transform: translate(-4px, -4px);
-}
-
-/* 四个角一直显示，不闪 */
-.agent_showcase_corner {
-  opacity: 1;
-  transform: translate(0, 0);
-}
-
-/* 鼠标放上去：停掉闪烁，四个角常亮，同时从里往外轻轻撑开到位 */
-.agent_showcase_complete:hover .agent_showcase_corner,
-.agent_showcase_complete:focus-visible .agent_showcase_corner {
-  animation: none;
-  opacity: 1;
-  transform: translate(0, 0);
 }
 
 
@@ -1616,8 +1566,8 @@ a {
   font-style: italic;
 }
 
-/* 交付块背后的磨砂玻璃：和 Mindspace 左边侧边栏同一种磨砂，只是更轻，跟着四个角一起出现。
-   范围和四个角一样大，不画边线；四边留一大段渐隐，边缘朦胧地化开 */
+/* 交付块背后的磨砂玻璃：和 Mindspace 左边侧边栏同一种磨砂，只是更轻，跟着线框一起出现。
+   范围和线框一样大，自己不画边线；四边留一大段渐隐，边缘朦胧地化开 */
 .agent_showcase_glass {
   position: absolute;
   top: -12px;
@@ -1663,8 +1613,9 @@ a {
   animation: agent_showcase_title_in 3.5s ease-in-out 2s forwards;
 }
 
-/* 四个角和磨砂也从第 2 秒才开始闪 */
-.agent_showcase_corner,
+/* 线框和磨砂跟文字同一节奏出现，之后一直显示 */
+.agent_showcase_frame,
 .agent_showcase_glass {
-  animation-delay: 2s;
+  opacity: 0;
+  animation: agent_showcase_title_in 3.5s ease-in-out 2s forwards;
 }
