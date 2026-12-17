@@ -1416,6 +1416,8 @@ a {
 .agent_showcase_loop {
   flex: 1 1 auto;
   min-height: 0;
+  /* 和交付块的框留出一段空隙，步骤从框下面一点的位置冒出来，不贴着框边 */
+  margin-top: 18px;
   overflow: hidden;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 40px), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 40px), transparent 100%);
