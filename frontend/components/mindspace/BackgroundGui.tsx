@@ -32,6 +32,8 @@ function postPause(paused: boolean) {
   iframe.contentWindow.postMessage({ source: 'kando-bg-gui', key: 'paused', value: paused ? 1 : 0 }, '*')
 }
 
+const SHOW_PANEL = false
+
 export default function BackgroundGui() {
   const currentRef = useRef<Record<ParamKey, number>>({ ...DEFAULTS })
   const savedSpeedRef = useRef<number | null>(null)
@@ -69,6 +71,8 @@ export default function BackgroundGui() {
     root.style.top = '12px'
     root.style.right = '12px'
     root.style.zIndex = '9999'
+    // Panel hidden for now; set SHOW_PANEL to true to tune the background again
+    if (!SHOW_PANEL) root.style.display = 'none'
 
     return () => {
       gui.destroy()
