@@ -1400,16 +1400,25 @@ a {
 }
 
 .agent_showcase_trace .agent_trace {
-  font-size: 13.5px;
+  font-size: 14.45px;
 }
 
-/* 滚动区：顶部一小段渐隐，步骤像从 Complete 下面冒出来；往下越来越淡直到消失 */
+/* Agent 页中间的推理步骤：全部纯白，不再分深浅 */
+.agent_showcase .agent_trace_tool,
+.agent_showcase .agent_trace_args,
+.agent_showcase .agent_trace_line,
+.agent_showcase .agent_trace_branch,
+.agent_showcase .agent_trace_more {
+  color: #ffffff;
+}
+
+/* 滚动区：顶部一小段渐隐，步骤像从 Complete 下面冒出来；中间保持全亮，只在最底下一小段渐隐 */
 .agent_showcase_loop {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 30%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 30%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 40px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 40px), transparent 100%);
 }
 
 /* 滚动位置由组件每帧计算；代码接管前先整列藏在上面 */
@@ -1428,7 +1437,7 @@ a {
 /* Agent 页中间的完成星星：更大、更亮更黄，一闪一闪 */
 .agent_showcase .agent_trace_star {
   flex: 0 0 14px;
-  font-size: 18px;
+  font-size: 19.26px;
   color: #ffe14d;
   animation: agent_showcase_twinkle 1.6s ease-in-out infinite;
 }
@@ -1566,7 +1575,7 @@ a {
 /* 交付块：终端等宽字，全部纯白（名言除外） */
 .agent_showcase_complete {
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: 13.5px;
+  font-size: 14.45px;
   line-height: 1.55;
   color: #ffffff;
 }
@@ -1584,7 +1593,7 @@ a {
 
 .agent_showcase_time {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 12.84px;
   white-space: nowrap;
   text-align: left;
 }
