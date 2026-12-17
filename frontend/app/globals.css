@@ -1665,8 +1665,9 @@ a {
   animation: agent_showcase_title_in 3.5s ease-in-out 2s forwards;
 }
 
-/* 四个角和磨砂也从第 2 秒才开始闪 */
+/* 四个角和磨砂跟 Delivered 那行字完全同一节奏出现：等 2 秒，再 3.5 秒渐显，之后一直显示 */
 .agent_showcase_corner,
 .agent_showcase_glass {
-  animation-delay: 2s;
+  opacity: 0;
+  animation: agent_showcase_title_in 3.5s ease-in-out 2s forwards;
 }
