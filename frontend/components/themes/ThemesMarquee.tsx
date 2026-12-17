@@ -10,10 +10,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 const COLUMNS = 6
-// 弧线形状：屏幕中间最低处在屏幕高度的 45%，左右两个屏幕边缘翘到 24%
+// 弧线形状：屏幕中间最低处在屏幕高度的 45%，左右两个屏幕边缘翘到 30%
 const ARC_DEPTH = 0.45
-const ARC_EDGE = 0.24
-const FADE = 100          // 弧线内侧这么多像素里，卡片从实到完全透明（64 加宽，渐隐更明显）
+const ARC_EDGE = 0.30
+const FADE = 140          // 弧线内侧这么多像素里，卡片从实到完全透明（再加宽，渐隐更明显）
 const SPEED_MIN = 18.5    // 每秒往下流动的像素数，每列在这个范围里取一个（14 到 22 起，先后两次各加快 15%）
 const SPEED_MAX = 29.1
 // 刚进页面时卡片在原位正常流动：先等标题和交付块显现完（第 5.5 秒），
