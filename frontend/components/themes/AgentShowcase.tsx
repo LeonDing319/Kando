@@ -171,7 +171,7 @@ export default function AgentShowcase({
       {steps && (
         <div className="agent_showcase_trace">
           {completeStep && (
-            // 交付块整块可以点：外面一圈白色线框，点了打开这个节点
+            // 交付块整块可以点：四个角定时闪，鼠标放上去常亮，点了打开这个节点
             <div
               className="agent_showcase_complete"
               role="button"
@@ -181,7 +181,7 @@ export default function AgentShowcase({
                 if ((e.key === 'Enter' || e.key === ' ') && target) onOpen(target.theme, target.nodeId)
               }}
             >
-              {/* 背后一层磨砂玻璃（和侧边栏同一种，更轻）：范围和线框一样大，没有边线，四边朦胧地化开。
+              {/* 背后一层磨砂玻璃（和侧边栏同一种，更轻）：范围和四个角一样大，没有边线，四边朦胧地化开。
                   模糊写在行内：写在 class 里背景太淡时浏览器会省掉不画 */}
               <span
                 className="agent_showcase_glass"
@@ -190,7 +190,10 @@ export default function AgentShowcase({
                   WebkitBackdropFilter: 'blur(16px) saturate(100%)',
                 }}
               />
-              <span className="agent_showcase_frame" />
+              <span className="agent_showcase_corner tl" />
+              <span className="agent_showcase_corner tr" />
+              <span className="agent_showcase_corner bl" />
+              <span className="agent_showcase_corner br" />
               {/* 第一行：左边星星加交付标题，右边完成时间，上下居中对齐 */}
               <div className="agent_showcase_head">
                 <span className="agent_trace_star">✦</span>
