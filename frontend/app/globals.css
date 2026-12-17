@@ -1542,24 +1542,10 @@ a {
   transform: translate(-4px, -4px);
 }
 
-/* 平时：四个角慢慢闪两下（共 3 秒），再藏 1.5 秒，一直循环，提示这块可以点 */
+/* 四个角一直显示，不闪 */
 .agent_showcase_corner {
-  animation: agent_showcase_corner_blink 4.5s ease-in-out infinite;
-}
-
-@keyframes agent_showcase_corner_blink {
-  0%, 66.7%, 100% {
-    opacity: 0;
-  }
-  16.7% {
-    opacity: 1;
-  }
-  33.3% {
-    opacity: 0.15;
-  }
-  50% {
-    opacity: 1;
-  }
+  opacity: 1;
+  transform: translate(0, 0);
 }
 
 /* 鼠标放上去：停掉闪烁，四个角常亮，同时从里往外轻轻撑开到位 */
@@ -1642,10 +1628,8 @@ a {
   background: rgba(40, 40, 52, 0.06);
   pointer-events: none;
   z-index: -1;
-  /* 出现节奏和四个白色角完全一样：平时跟着一起闪，鼠标放上去一起常亮 */
-  opacity: 0;
-  transition: opacity 0.25s ease;
-  animation: agent_showcase_corner_blink 4.5s ease-in-out infinite;
+  /* 和四个白色角一样一直显示，不闪 */
+  opacity: 1;
   -webkit-mask-image:
     linear-gradient(to right, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%),
     linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
