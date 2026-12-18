@@ -145,7 +145,11 @@ export default function Sidebar() {
           <Link
             key={item.href}
             href={item.href}
-            className={active ? 'sidebar-item active' : 'sidebar-item'}
+            className={[
+              'sidebar-item',
+              active ? 'active' : '',
+              item.href === '/' ? 'sidebar-item-mindspace' : '',
+            ].filter(Boolean).join(' ')}
             aria-current={active ? 'page' : undefined}
           >
             <span className="sidebar-item-icon">

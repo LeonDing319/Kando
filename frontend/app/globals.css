@@ -162,6 +162,15 @@ a {
   flex: 1;
   line-height: 1;
   overflow: hidden;
+  /* room for descenders (the g in Agent) without changing row height */
+  padding: 0.2em 0;
+  margin: -0.2em 0;
+}
+
+/* Mindspace label when selected: a bit bigger and brighter */
+.sidebar-item.active.sidebar-item-mindspace .sidebar-item-label {
+  font-size: 15.5px;
+  color: #ffd76a;
 }
 
 .sidebar.collapsed .sidebar-item-label {
@@ -1671,4 +1680,66 @@ a {
 .agent_showcase_glass {
   opacity: 0;
   animation: agent_showcase_title_in 3.5s ease-in-out 2s forwards;
+}
+
+/* Screenshot button: small glass circle, bottom right */
+.screenshot-button {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1.5px 0 rgba(255, 255, 255, 0.5);
+  z-index: 10000;
+  transition: color 0.2s, background 0.2s;
+}
+
+.screenshot-button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.screenshot-button.done {
+  color: var(--glass-gold);
+}
+
+.screenshot-button.error {
+  color: #ff6b6b;
+}
+
+/* While capturing, hide everything that should not be in the picture */
+body.capturing [data-no-capture] {
+  visibility: hidden !important;
+}
+
+/* Reset button sitting on the right of the Background panel title */
+.lil-gui .bg-gui-reset {
+  width: auto;
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: var(--title-height, 29px);
+  padding: 0 10px;
+  border: none;
+  background: none;
+  color: var(--glass-gold);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.lil-gui .bg-gui-reset:hover {
+  color: #fff;
 }

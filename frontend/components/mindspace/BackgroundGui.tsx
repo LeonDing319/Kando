@@ -32,7 +32,7 @@ function postPause(paused: boolean) {
   iframe.contentWindow.postMessage({ source: 'kando-bg-gui', key: 'paused', value: paused ? 1 : 0 }, '*')
 }
 
-const SHOW_PANEL = false
+const SHOW_PANEL = true
 
 export default function BackgroundGui() {
   const currentRef = useRef<Record<ParamKey, number>>({ ...DEFAULTS })
@@ -71,6 +71,19 @@ export default function BackgroundGui() {
     root.style.top = '12px'
     root.style.right = '12px'
     root.style.zIndex = '9999'
+    // screenshot button hides anything marked like this
+    root.dataset.noCapture = ''
+
+    // Reset button on the title bar: eases every value back to DEFAULTS
+    const reset = document.createElement('button')
+    reset.type = 'button'
+    reset.className = 'bg-gui-reset'
+    reset.textContent = 'Reset'
+    reset.addEventListener('click', (e) => {
+      e.stopPropagation()
+      window.dispatchEvent(new CustomEvent('kando:bg-params', { detail: { target: 'reset', duration: 600 } }))
+    })
+    root.appendChild(reset)
     // Panel hidden for now; set SHOW_PANEL to true to tune the background again
     if (!SHOW_PANEL) root.style.display = 'none'
 
