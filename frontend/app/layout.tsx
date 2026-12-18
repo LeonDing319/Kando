@@ -3,7 +3,6 @@ import localFont from 'next/font/local'
 import './globals.css'
 import Sidebar from '@/components/layout/Sidebar'
 import StartAtMindspace from '@/components/layout/StartAtMindspace'
-import ScreenshotButton from '@/components/layout/ScreenshotButton'
 import MindspaceLayer from '@/components/mindspace/MindspaceLayer'
 import BackgroundGui from '@/components/mindspace/BackgroundGui'
 import HandTracker from '@/components/gesture/HandTracker'
@@ -46,7 +45,6 @@ export default function RootLayout({
         <HandTracker />
         <FluidFeedback />
         <MaterialDetail />
-        <ScreenshotButton />
         {children}
       </body>
     </html>

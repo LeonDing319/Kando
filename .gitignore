@@ -5,3 +5,5 @@ Image/
 .DS_Store
 materials/incoming/
 experiments/cache/
+frontend/instrumentation-client.ts
+frontend/app/api/screenshot/

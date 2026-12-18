@@ -71,8 +71,6 @@ export default function BackgroundGui() {
     root.style.top = '12px'
     root.style.right = '12px'
     root.style.zIndex = '9999'
-    // screenshot button hides anything marked like this
-    root.dataset.noCapture = ''
 
     // Reset button on the title bar: eases every value back to DEFAULTS
     const reset = document.createElement('button')
