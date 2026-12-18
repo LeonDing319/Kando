@@ -8,7 +8,7 @@ type ParamKey = 'speed' | 'fractalAmp' | 'terrainBaseHeight' | 'groundOffset'
 const DEFAULTS: Record<ParamKey, number> = {
   speed: 2.0,
   fractalAmp: 0.06688,
-  terrainBaseHeight: 0.8,
+  terrainBaseHeight: 0.7,
   groundOffset: 2.3,
 }
 
