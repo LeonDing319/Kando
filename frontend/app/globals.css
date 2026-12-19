@@ -1129,7 +1129,7 @@ a {
 }
 
 .agent_trace_args {
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.55);
   word-break: break-word;
 }
 
@@ -1137,7 +1137,7 @@ a {
   display: flex;
   gap: 8px;
   padding-left: 16px;
-  color: rgba(255, 255, 255, 0.52);
+  color: #d9dcfb;
   word-break: break-word;
 }
 
