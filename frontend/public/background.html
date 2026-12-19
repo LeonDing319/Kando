@@ -53,6 +53,8 @@
         uTerrainBaseHeight: { value: 0.7 },
         uTerrainAmp: { value: 0.9 },
         uGroundOffset: { value: 2.3 },
+        // 两边抬高：中间不动，越往左右两边越往上抬，到屏幕边缘约 1 厘米
+        uEdgeLift: { value: 0.021 },
         uColor1: { value: new THREE.Color('#0a9fbd') },
         uColor2: { value: new THREE.Color('#00d2ff') },
         uColor3: { value: new THREE.Color('#001adb') },
@@ -78,6 +80,7 @@
         uniform float uTerrainBaseHeight;
         uniform float uTerrainAmp;
         uniform float uGroundOffset;
+        uniform float uEdgeLift;
         uniform vec3 uColor1;
         uniform vec3 uColor2;
         uniform vec3 uColor3;
@@ -160,6 +163,8 @@
             // 1. Screen coordinates
             vec2 resolution = iResolution.xy;
             vec2 uv = (fragCoord * 2.0 - resolution) / resolution.y;
+            // 视线在两边往下压一点，画面里的地形就在两边往上抬；中间 uv.x = 0 不受影响
+            uv.y -= uEdgeLift * uv.x * uv.x;
 
             // 2. Camera Setup (Flying over the terrain)
             // 原来是 time * uSpeed：一改速度，位置就按总时间整体缩放，会瞬间跳一大截；改成累加的路程
