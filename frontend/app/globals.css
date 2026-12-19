@@ -1156,7 +1156,9 @@ a {
 
 .agent_trace_line.quote {
   font-style: italic;
-  color: rgba(255, 228, 154, 0.85);
+  font-weight: 700;
+  color: #ffe49a;
+  text-shadow: 0 0 8px rgba(246, 196, 83, 0.55);
 }
 
 .agent_trace_branch {
