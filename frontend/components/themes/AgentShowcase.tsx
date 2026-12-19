@@ -119,7 +119,7 @@ export default function AgentShowcase({
   }, [refreshKey])
 
   // 完成那一步固定在最上面，换成交付口吻：
-  // 标题 Proactive Discovery；正文说趁你不在找到了什么、放进了哪个主题；名言照用原来的
+  // 标题 Fresh Inspiration；正文说趁你不在找到了什么、放进了哪个主题；名言照用原来的
   const completeStep = steps?.find((s) => s.status === 'complete') ?? null
   const deliveredLine = target
     ? `While you were away, I found "${target.title}" for your ${target.theme.name} space.`
@@ -197,7 +197,7 @@ export default function AgentShowcase({
               {/* 第一行：左边星星加交付标题，右边完成时间，上下居中对齐 */}
               <div className="agent_showcase_head">
                 <span className="agent_trace_star">✦</span>
-                <span className="agent_showcase_heading">Proactive Discovery</span>
+                <span className="agent_showcase_heading">Fresh Inspiration</span>
                 {finishedAt && <TypewriterTime text={formatTime(finishedAt)} />}
               </div>
               {/* 空一行再接正文；左边那条 └ 线拉长，穿过空行接到正文 */}
